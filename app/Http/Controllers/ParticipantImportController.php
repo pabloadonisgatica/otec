@@ -103,7 +103,7 @@ class ParticipantImportController extends Controller
         }
 
         try {
-            $review = $this->imports->review($state['path'], $state['mapping']);
+            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id']);
         } catch (ImportFileException) {
             return $this->expired();
         }
@@ -124,21 +124,25 @@ class ParticipantImportController extends Controller
         }
 
         try {
-            $review = $this->imports->review($state['path'], $state['mapping']);
+            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id']);
         } catch (ImportFileException) {
             return $this->expired();
         }
 
-        $created = $this->imports->import($review, $state['company_id']);
+        $result = $this->imports->import($review, (int) $state['company_id']);
 
         $this->imports->discard($state['path']);
         session()->forget(self::SESSION . '.' . $token);
 
-        $skipped = count($review['rows']) - $created;
+        $skipped = count($review['rows']) - $result['created'] - $result['moved'];
+
+        $message = "Se importaron {$result['created']} participantes."
+            . ($result['moved'] ? " {$result['moved']} pasaron a esta empresa." : '')
+            . ($skipped ? " {$skipped} filas no se importaron." : '');
 
         return redirect()
             ->route('participants.index')
-            ->with('success', "Se importaron {$created} participantes." . ($skipped ? " {$skipped} filas no se importaron." : ''));
+            ->with('success', $message);
     }
 
     /** CSV con las filas que no se importarán y el motivo (abre bien en Excel). */
@@ -149,12 +153,12 @@ class ParticipantImportController extends Controller
         }
 
         try {
-            $review = $this->imports->review($state['path'], $state['mapping']);
+            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id']);
         } catch (ImportFileException) {
             return $this->expired();
         }
 
-        $rows = array_filter($review['rows'], fn ($row) => $row['status'] !== 'new');
+        $rows = array_filter($review['rows'], fn ($row) => ! in_array($row['status'], ['new', 'move'], true));
 
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');

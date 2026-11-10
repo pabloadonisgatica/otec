@@ -63,6 +63,8 @@
                 </div>
             </div>
 
+            @include('courses.partials.documents', ['course' => $course])
+
         </div>
     </div>
 

@@ -19,7 +19,7 @@ class ParticipantImportService
     private const DIRECTORY = 'imports/participants';
 
     /** Orden en la revisión: primero lo que necesita atención. */
-    private const STATUS_ORDER = ['error' => 0, 'repeated' => 1, 'existing' => 2, 'new' => 3];
+    private const STATUS_ORDER = ['error' => 0, 'repeated' => 1, 'move' => 2, 'existing' => 3, 'new' => 4];
 
     public function __construct(private ImportFileReader $reader)
     {
@@ -56,16 +56,20 @@ class ParticipantImportService
     /**
      * Valida cada fila sin guardar nada.
      *
+     * Un RUT que ya existe en otra empresa queda como "move": al confirmar,
+     * el participante pasa a la empresa elegida (cambió de trabajo).
+     *
      * @param  string[]  $mapping  índice de columna => campo
      * @return array{rows: array, counts: array<string, int>}
      */
-    public function review(string $path, array $mapping): array
+    public function review(string $path, array $mapping, int $companyId): array
     {
         $file = $this->read($path);
 
         $existing = Participant::query()
-            ->pluck('rut')
-            ->mapWithKeys(fn ($rut) => [Rut::clean($rut) => true]);
+            ->with('company:id,name')
+            ->get(['id', 'rut', 'company_id'])
+            ->keyBy(fn ($participant) => Rut::clean($participant->rut));
 
         $seen = [];
         $rows = [];
@@ -77,8 +81,17 @@ class ParticipantImportService
                 $key = Rut::clean($item['data']['rut']);
 
                 if (isset($existing[$key])) {
-                    $item['status'] = 'existing';
-                    $item['errors'][] = 'Ya existe en el sistema.';
+                    $current = $existing[$key];
+                    $item['participant_id'] = $current->id;
+
+                    if ((int) $current->company_id === $companyId) {
+                        $item['status'] = 'existing';
+                        $item['errors'][] = 'Ya está registrado en esta empresa.';
+                    } else {
+                        $item['status'] = 'move';
+                        $item['warnings'][] = 'Ya existe en ' . ($current->company?->name ?? 'otra empresa')
+                            . ': pasará a esta empresa.';
+                    }
                 } elseif (isset($seen[$key])) {
                     $item['status'] = 'repeated';
                     $item['errors'][] = "RUT repetido en el archivo (fila {$seen[$key]}).";
@@ -102,22 +115,30 @@ class ParticipantImportService
     }
 
     /**
-     * Crea los participantes nuevos de una revisión.
+     * Crea los participantes nuevos y pasa a la empresa elegida a los que
+     * ya existían en otra (sus datos personales no se modifican).
+     *
+     * @return array{created: int, moved: int}
      */
-    public function import(array $review, int $companyId): int
+    public function import(array $review, int $companyId): array
     {
         $new = array_filter($review['rows'], fn ($row) => $row['status'] === 'new');
+        $moveIds = array_column(array_filter($review['rows'], fn ($row) => $row['status'] === 'move'), 'participant_id');
 
-        DB::transaction(function () use ($new, $companyId) {
+        DB::transaction(function () use ($new, $moveIds, $companyId) {
             foreach ($new as $row) {
                 Participant::create($row['data'] + [
                     'company_id' => $companyId,
                     'status' => 'activo',
                 ]);
             }
+
+            if ($moveIds !== []) {
+                Participant::whereIn('id', $moveIds)->update(['company_id' => $companyId]);
+            }
         });
 
-        return count($new);
+        return ['created' => count($new), 'moved' => count($moveIds)];
     }
 
     private function buildRow(array $row, array $mapping): array

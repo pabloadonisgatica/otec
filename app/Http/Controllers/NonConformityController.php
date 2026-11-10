@@ -68,6 +68,11 @@ class NonConformityController extends Controller
 
         $nonConformity = NonConformity::create($validated);
 
+        // Registrada desde un hallazgo de auditoría interna: queda vinculada.
+        if ($findingId = $request->integer('audit_finding_id')) {
+            app(\App\Services\InternalAuditService::class)->linkNonConformity($findingId, $nonConformity->id);
+        }
+
         return redirect()
             ->route('quality.non-conformities.show', $nonConformity)
             ->with('status', 'No conformidad registrada correctamente.');

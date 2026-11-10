@@ -106,4 +106,10 @@ public function diplomas(): HasMany
     return $this->hasMany(Diploma::class);
 }
 
+    /** NCH 2728 — 7.5 Reglamento del curso y material didáctico. */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(CourseDocument::class)->orderBy('type')->latest();
+    }
+
 }

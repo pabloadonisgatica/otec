@@ -11,7 +11,13 @@
     'label' => 'Documentos (PDF)',
     'maxMb' => 5,
     'maxFiles' => 20,
+    'extensions' => ['pdf'],
+    'placeholder' => 'Tipo de documento (ej: CV, Título, Certificado)',
 ])
+
+@php
+    $extensionsLabel = strtoupper(implode(', ', $extensions));
+@endphp
 
 
 <div class="space-y-3"
@@ -22,11 +28,12 @@
          dragging: false,
          maxBytes: {{ (int) $maxMb * 1024 * 1024 }},
          maxFiles: {{ (int) $maxFiles }},
+         extensions: @js(array_values($extensions)),
          add(fileList) {
              this.rejected = [];
              for (const file of Array.from(fileList)) {
-                 const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-                 if (! isPdf) { this.rejected.push(file.name + ': solo se aceptan PDF'); continue; }
+                 const extension = (file.name.split('.').pop() || '').toLowerCase();
+                 if (! this.extensions.includes(extension)) { this.rejected.push(file.name + ': formato no permitido ({{ $extensionsLabel }})'); continue; }
                  if (file.size > this.maxBytes) { this.rejected.push(file.name + ': supera los {{ (int) $maxMb }} MB'); continue; }
                  if (this.rows.length >= this.maxFiles) { this.rejected.push(file.name + ': máximo ' + this.maxFiles + ' documentos por vez'); continue; }
                  this.rows.push({ id: Date.now() + '-' + Math.random(), file, label: '' });
@@ -67,14 +74,14 @@
          @dragover.prevent="dragging = true"
          @dragleave.prevent="dragging = false"
          @drop.prevent="dragging = false; add($event.dataTransfer.files)">
-        <input type="file" x-ref="picker" accept="application/pdf,.pdf" multiple class="hidden"
+        <input type="file" x-ref="picker" accept="{{ collect($extensions)->map(fn ($e) => '.' . $e)->join(',') }}" multiple class="hidden"
                @change="add($event.target.files)">
         <button type="button" @click="$refs.picker.click()"
                 class="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
             + Agregar documentos
         </button>
         <p class="mt-2 text-xs text-gray-500">
-            o arrástralos aquí · PDF de hasta {{ (int) $maxMb }} MB cada uno · puedes agregar varios antes de guardar
+            o arrástralos aquí · {{ $extensionsLabel }} de hasta {{ (int) $maxMb }} MB cada uno · puedes agregar varios antes de guardar
         </p>
     </div>
 
@@ -98,7 +105,7 @@
                 <div class="sm:col-span-6">
                     <input type="text" required maxlength="80"
                            :name="`{{ $name }}[${index}][label]`" x-model="row.label"
-                           placeholder="Tipo de documento (ej: CV, Título, Certificado)"
+                           placeholder="{{ $placeholder }}"
                            autocomplete="off"
                            class="w-full rounded-md border-gray-300 text-sm">
                 </div>

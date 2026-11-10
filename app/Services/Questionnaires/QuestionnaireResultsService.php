@@ -99,7 +99,7 @@ class QuestionnaireResultsService
             ->pluck('question_label');
 
         $headers = array_merge(
-            ['N°', 'Fecha'],
+            ['Fecha'],
             array_values($respondentFields),
             $questions->values()->map(fn ($q, $i) => ($i + 1) . '. ' . $q->label)->all(),
             $deleted->map(fn ($label) => $label . ' (eliminada)')->all()
@@ -113,7 +113,7 @@ class QuestionnaireResultsService
                 $byDeletedLabel = $response->answers->whereNull('questionnaire_question_id')->keyBy('question_label');
 
                 yield array_merge(
-                    [$response->id, $response->submittedAtLocal()],
+                    [$response->submittedAtLocal()],
                     array_map(fn ($field) => $response->{$field}, array_keys($respondentFields)),
                     $questions->map(fn ($q) => $this->csvValue($byQuestion->get($q->id)))->all(),
                     $deleted->map(fn ($label) => $this->csvValue($byDeletedLabel->get($label)))->all()
@@ -127,12 +127,12 @@ class QuestionnaireResultsService
     private function exportInstrument(Questionnaire $questionnaire, Instrument $instrument, array $respondentFields, ?Carbon $from, ?Carbon $to): array
     {
         $emails = $instrument->emailsResult();
-        $headers = array_merge(['N°', 'Fecha'], array_values($respondentFields), $instrument->exportHeaders(), $emails ? ['Correo enviado'] : []);
+        $headers = array_merge(['Fecha'], array_values($respondentFields), $instrument->exportHeaders(), $emails ? ['Correo enviado'] : []);
 
         $rows = (function () use ($questionnaire, $instrument, $respondentFields, $from, $to, $emails) {
             foreach ($this->responsesQuery($questionnaire, $from, $to)->with('answers')->lazyById(200) as $response) {
                 yield array_merge(
-                    [$response->id, $response->submittedAtLocal()],
+                    [$response->submittedAtLocal()],
                     array_map(fn ($field) => $response->{$field}, array_keys($respondentFields)),
                     $instrument->exportRow($response),
                     $emails ? [$response->result_emailed_at ? 'Sí' : 'No'] : []

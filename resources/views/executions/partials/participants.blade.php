@@ -78,6 +78,14 @@
                 </form>
             @endif
 
+            {{-- NCH 2728 — 7.5 Certificados de asistencia de todos los participantes --}}
+            @if ($execution->participants->count())
+                <a href="{{ route('executions.attendance-certificates.index', $execution) }}" target="_blank"
+                   class="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">
+                    Certificados de asistencia (PDF)
+                </a>
+            @endif
+
             {{-- Eliminar todos --}}
             @if ($execution->participants->count())
                 <form method="POST"
@@ -160,7 +168,12 @@
 
                         </td>
 
-                        <td class="py-3 text-right">
+                        <td class="py-3 text-right whitespace-nowrap">
+
+                            <a href="{{ route('executions.attendance-certificates.show', [$execution, $participant]) }}" target="_blank"
+                               class="mr-3 text-indigo-600 hover:text-indigo-800 font-medium">
+                                Certificado
+                            </a>
 
                             <form
                                 method="POST"

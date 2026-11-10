@@ -19,6 +19,7 @@ class InstrumentRegistry
             QuestionnaireType::Satisfaction => ! empty($questionnaire?->settings['template'])
                 ? new SatisfactionInstrument($questionnaire->settings)
                 : null,
+            QuestionnaireType::ClientSatisfaction => new ClientSatisfactionInstrument(),
             default => null,
         };
     }

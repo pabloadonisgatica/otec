@@ -2,10 +2,12 @@
 @php use App\Services\Questionnaires\Instruments\SatisfactionInstrument as SI; @endphp
 
 <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-    <div>
-        <dt class="text-xs text-gray-500">Relator evaluado</dt>
-        <dd class="text-gray-900">{{ $result['instructor'] ?? '—' }}</dd>
-    </div>
+    @if (! empty($result['instructor']))
+        <div>
+            <dt class="text-xs text-gray-500">Relator evaluado</dt>
+            <dd class="text-gray-900">{{ $result['instructor'] }}</dd>
+        </div>
+    @endif
     <div>
         <dt class="text-xs text-gray-500">Promedio de las preguntas con nota</dt>
         <dd class="text-gray-900">

@@ -13,6 +13,7 @@ enum QuestionnaireType: string
     case GroupEvaluation = 'group_evaluation';
     case Leadership = 'leadership';
     case Satisfaction = 'satisfaction';
+    case ClientSatisfaction = 'client_satisfaction';
 
     public function label(): string
     {
@@ -21,6 +22,7 @@ enum QuestionnaireType: string
             self::GroupEvaluation => 'Escala de Evaluación de Grupo',
             self::Leadership => 'Habilidades Gerenciales y Liderazgo',
             self::Satisfaction => 'Encuesta de satisfacción',
+            self::ClientSatisfaction => 'Satisfacción del cliente (empresa)',
         };
     }
 
@@ -31,6 +33,7 @@ enum QuestionnaireType: string
             self::GroupEvaluation => '10 ítems en escala 1 a 8. Calcula Madurez para la Tarea y Madurez Psicológica y envía el resultado por correo.',
             self::Leadership => '12 situaciones (A a D). Calcula los estilos Dirigir, Entrenar, Apoyar y Delegar y la flexibilidad para liderar, y envía el resultado por correo.',
             self::Satisfaction => 'La misma encuesta de satisfacción de las ejecuciones, para un relator que escribes a mano. Anónima.',
+            self::ClientSatisfaction => 'NCh 2728 · 8.0. La responde el contacto de la empresa cliente: 9 preguntas de 1 a 7 sobre el servicio de la OTEC. Asóciala a la empresa.',
         };
     }
 
@@ -52,6 +55,7 @@ enum QuestionnaireType: string
             self::GroupEvaluation => ['first_name' => 'required', 'last_name' => 'required', 'email' => 'required'],
             self::Leadership => ['first_name' => 'required', 'last_name' => 'required', 'email' => 'required', 'organization' => 'required'],
             self::Satisfaction => [], // anónima, igual que la encuesta de la ejecución
+            self::ClientSatisfaction => ['first_name' => 'required', 'last_name' => 'required', 'email' => 'optional', 'organization' => 'required'],
         };
     }
 }

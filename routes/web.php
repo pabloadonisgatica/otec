@@ -208,6 +208,16 @@ Route::middleware('auth')->group(function () {
     |--------------------------------------------------------------------------
     */
 
+    // NCH 2728 — 7.5 Reglamento del curso y material didáctico
+    Route::post('courses/{course}/documents', [\App\Http\Controllers\CourseDocumentController::class, 'store'])
+        ->name('courses.documents.store');
+    Route::get('courses/{course}/documents/{document}', [\App\Http\Controllers\CourseDocumentController::class, 'download'])
+        ->scopeBindings()
+        ->name('courses.documents.download');
+    Route::delete('courses/{course}/documents/{document}', [\App\Http\Controllers\CourseDocumentController::class, 'destroy'])
+        ->scopeBindings()
+        ->name('courses.documents.destroy');
+
     Route::resource('courses', CourseController::class);
 
     /*
@@ -422,6 +432,17 @@ Route::middleware('auth')->group(function () {
         [ExecutionController::class, 'removeAllParticipants']
     )->name('executions.participants.destroy-all');
 
+    // NCH 2728 — 7.5 Certificado de Asistencia (PDF)
+    Route::get(
+        '/executions/{execution}/attendance-certificates',
+        [\App\Http\Controllers\AttendanceCertificateController::class, 'index']
+    )->name('executions.attendance-certificates.index');
+
+    Route::get(
+        '/executions/{execution}/attendance-certificates/{participant}',
+        [\App\Http\Controllers\AttendanceCertificateController::class, 'show']
+    )->name('executions.attendance-certificates.show');
+
     /*
 |--------------------------------------------------------------------------
 | Relatores
@@ -633,6 +654,47 @@ Route::middleware('auth')->group(function () {
         Route::resource('levantamientos', ClientRequirementIntakeController::class)
             ->parameters(['levantamientos' => 'intake'])
             ->names('requirement-intakes');
+
+        // 5.4 Panel de Indicadores · 8.0 Indicadores y Análisis de Datos
+        Route::get('/indicadores', [\App\Http\Controllers\QualityIndicatorController::class, 'index'])
+            ->name('indicators.index');
+        Route::get('/indicadores/excel', [\App\Http\Controllers\QualityIndicatorController::class, 'export'])
+            ->name('indicators.export');
+
+        // 5.6 / 8.0 Revisión por la Dirección
+        Route::get('/revision-direccion/{review}/pdf', [\App\Http\Controllers\ManagementReviewController::class, 'pdf'])
+            ->name('management-reviews.pdf');
+        Route::resource('revision-direccion', \App\Http\Controllers\ManagementReviewController::class)
+            ->parameters(['revision-direccion' => 'review'])
+            ->names('management-reviews');
+
+        // 8.0 Programa de Auditoría
+        Route::get('/auditorias/{audit}/informe', [\App\Http\Controllers\InternalAuditController::class, 'report'])
+            ->name('audits.report');
+        Route::post('/auditorias/{audit}/hallazgos', [\App\Http\Controllers\InternalAuditController::class, 'storeFinding'])
+            ->name('audits.findings.store');
+        Route::delete('/auditorias/{audit}/hallazgos/{finding}', [\App\Http\Controllers\InternalAuditController::class, 'destroyFinding'])
+            ->scopeBindings()
+            ->name('audits.findings.destroy');
+
+        Route::resource('auditorias', \App\Http\Controllers\InternalAuditController::class)
+            ->parameters(['auditorias' => 'audit'])
+            ->names('audits');
+
+        // 7.5 Registro de Bienes de Propiedad del Cliente
+        Route::resource('bienes-cliente', \App\Http\Controllers\ClientPropertyController::class)
+            ->except(['show'])
+            ->parameters(['bienes-cliente' => 'property'])
+            ->names('client-properties');
+
+        // 7.6 Control de Equipos de Seguimiento y Medición
+        Route::get('/equipos/{equipment}/certificado', [\App\Http\Controllers\EquipmentController::class, 'certificate'])
+            ->name('equipment.certificate');
+
+        Route::resource('equipos', \App\Http\Controllers\EquipmentController::class)
+            ->except(['show'])
+            ->parameters(['equipos' => 'equipment'])
+            ->names('equipment');
 
         Route::get('/politica-calidad', [QualityPolicyController::class, 'edit'])
             ->name('policy.edit');

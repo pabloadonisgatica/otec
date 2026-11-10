@@ -17,10 +17,16 @@
         $notImported = $counts['error'] + $counts['repeated'] + $counts['existing'];
         $badges = [
             'new' => ['Nuevo', 'bg-green-100 text-green-800'],
-            'existing' => ['Ya existe', 'bg-blue-50 text-blue-700'],
+            'move' => ['Cambia de empresa', 'bg-indigo-100 text-indigo-800'],
+            'existing' => ['Ya está en la empresa', 'bg-blue-50 text-blue-700'],
             'repeated' => ['Repetido', 'bg-amber-100 text-amber-800'],
             'error' => ['Con error', 'bg-red-100 text-red-800'],
         ];
+        $toSave = $counts['new'] + $counts['move'];
+        $saveLabel = collect([
+            $counts['new'] ? 'Importar ' . $counts['new'] . ($counts['new'] === 1 ? ' participante' : ' participantes') : null,
+            $counts['move'] ? ($counts['new'] ? 'mover ' : 'Mover ') . $counts['move'] . ' a esta empresa' : null,
+        ])->filter()->join(' y ');
     @endphp
 
     <div class="py-6">
@@ -31,8 +37,8 @@
             @include('participants.import._steps', ['current' => 3])
 
             {{-- Resumen --}}
-            <div class="mb-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-                @foreach (['new' => 'Se importarán', 'existing' => 'Ya existen', 'repeated' => 'Repetidos en el archivo', 'error' => 'Con errores'] as $status => $label)
+            <div class="mb-6 grid grid-cols-2 md:grid-cols-5 gap-4">
+                @foreach (['new' => 'Se importarán', 'move' => 'Cambian de empresa', 'existing' => 'Ya están en la empresa', 'repeated' => 'Repetidos en el archivo', 'error' => 'Con errores'] as $status => $label)
                     <x-ui.card class="px-5 py-4">
                         <p class="text-xs text-gray-500">{{ $label }}</p>
                         <p class="mt-1 text-2xl font-semibold {{ $status === 'new' ? 'text-green-700' : ($status === 'error' && $counts[$status] ? 'text-red-700' : 'text-gray-900') }}">
@@ -101,18 +107,18 @@
                         Volver a columnas
                     </a>
 
-                    @if ($counts['new'] > 0)
+                    @if ($toSave > 0)
                         <form method="POST" action="{{ route('participants.import.confirm', $token) }}"
                               x-data="{ busy: false }" @submit="busy = true">
                             @csrf
                             <button type="submit" :disabled="busy"
                                     class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
-                                    x-text="busy ? 'Importando…' : 'Importar {{ $counts['new'] }} {{ $counts['new'] === 1 ? 'participante' : 'participantes' }}'">
-                                Importar {{ $counts['new'] }} {{ $counts['new'] === 1 ? 'participante' : 'participantes' }}
+                                    x-text="busy ? 'Guardando…' : @js($saveLabel)">
+                                {{ $saveLabel }}
                             </button>
                         </form>
                     @else
-                        <span class="text-sm text-gray-500">No hay participantes nuevos para importar.</span>
+                        <span class="text-sm text-gray-500">No hay participantes nuevos ni cambios de empresa.</span>
                     @endif
                 </div>
             </x-ui.card>

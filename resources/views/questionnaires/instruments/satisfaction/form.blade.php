@@ -1,11 +1,14 @@
 {{--
     Encuesta de satisfacción libre: misma página que responde el participante
     en la encuesta de la ejecución (execution_survey/show), con un solo relator.
+    También la usa la encuesta de satisfacción del cliente (sin relator, con
+    los datos de quien responde).
 --}}
 @php
     $bannerUrl = $questionnaire->bannerUrl() ?? $instrument->templateBannerUrl();
     $description = $questionnaire->description ?: $instrument->templateDescription();
     $instructorName = $instrument->instructorName();
+    $respondentLabels = \App\Models\Questionnaire::RESPONDENT_FIELDS;
 @endphp
 <!DOCTYPE html>
 <html lang="es">
@@ -14,7 +17,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="robots" content="noindex, nofollow">
-        <title>Encuesta de satisfacción</title>
+        <title>{{ $instrument->title() }}</title>
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -42,7 +45,7 @@
 
                 <div class="bg-white shadow-sm rounded-xl border border-gray-200 p-6 sm:p-8">
 
-                    <h1 class="text-lg font-semibold text-gray-900">Encuesta de satisfacción</h1>
+                    <h1 class="text-lg font-semibold text-gray-900">{{ $instrument->title() }}</h1>
                     <p class="text-sm text-gray-500 mt-1">{{ $questionnaire->name }}</p>
                     @include('questionnaires.public._context')
 
@@ -75,9 +78,30 @@
                             <label>No completar <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
                         </div>
 
+                        {{-- Datos de quien responde (encuesta del cliente) --}}
+                        @if (! empty($respondentFields))
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                @foreach ($respondentFields as $field => $mode)
+                                    <div>
+                                        <label for="respondent_{{ $field }}" class="block text-sm font-medium text-gray-700">
+                                            {{ $respondentLabels[$field] }}@if ($mode === 'required')<span class="text-red-600"> *</span>@endif
+                                        </label>
+                                        <input id="respondent_{{ $field }}" name="respondent[{{ $field }}]"
+                                               type="{{ $field === 'email' ? 'email' : 'text' }}" maxlength="150" @required($mode === 'required')
+                                               value="{{ old("respondent.$field") }}"
+                                               class="mt-1 w-full rounded-md border-gray-300 @error("respondent.$field") border-red-400 @enderror">
+                                        @error("respondent.$field")
+                                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
                         <div class="rounded-xl border-2 border-indigo-100 bg-indigo-50/40 p-5">
 
                             {{-- Identidad del relator --}}
+                            @if ($instructorName !== '')
                             <div class="flex items-center gap-3 mb-6 pb-4 border-b border-indigo-100">
                                 <div class="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-base shrink-0">
                                     {{ mb_strtoupper(mb_substr($instructorName, 0, 1)) }}
@@ -87,6 +111,7 @@
                                     <p class="text-base font-bold text-gray-900">{{ $instructorName }}</p>
                                 </div>
                             </div>
+                            @endif
 
                             {{-- Todas las secciones de la plantilla --}}
                             @foreach ($instrument->sections() as $section)

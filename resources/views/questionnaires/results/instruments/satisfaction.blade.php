@@ -6,14 +6,21 @@
 
 <x-ui.card class="mb-4">
     <dl class="px-6 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-        <div>
-            <dt class="text-xs text-gray-500">Relator evaluado</dt>
-            <dd class="mt-1 text-base font-semibold text-gray-900">{{ $data['instructor'] }}</dd>
-        </div>
-        <div>
-            <dt class="text-xs text-gray-500">Plantilla</dt>
-            <dd class="mt-1 text-gray-900">{{ $data['template'] ?? '—' }}</dd>
-        </div>
+        @if (($data['instructor'] ?? '') !== '')
+            <div>
+                <dt class="text-xs text-gray-500">Relator evaluado</dt>
+                <dd class="mt-1 text-base font-semibold text-gray-900">{{ $data['instructor'] }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-500">Plantilla</dt>
+                <dd class="mt-1 text-gray-900">{{ $data['template'] ?? '—' }}</dd>
+            </div>
+        @else
+            <div class="sm:col-span-2">
+                <dt class="text-xs text-gray-500">Respuestas</dt>
+                <dd class="mt-1 text-base font-semibold text-gray-900">{{ $data['count'] }}</dd>
+            </div>
+        @endif
         <div>
             <dt class="text-xs text-gray-500">Promedio general</dt>
             <dd class="mt-1">

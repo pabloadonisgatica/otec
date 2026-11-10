@@ -13,10 +13,14 @@
 
                     <form method="POST" action="{{ route('quality.non-conformities.store') }}" class="space-y-4">
                         @csrf
+                        {{-- Viene de un hallazgo de auditoría: se vinculan al guardar --}}
+                        @if (old('audit_finding_id', request('audit_finding_id')))
+                            <input type="hidden" name="audit_finding_id" value="{{ old('audit_finding_id', request('audit_finding_id')) }}">
+                        @endif
 
                         <div>
                             <label class="block text-sm font-medium">Título</label>
-                            <input type="text" name="title" value="{{ old('title') }}" required
+                            <input type="text" name="title" value="{{ old('title', request('title')) }}" required
                                    class="mt-1 w-full rounded-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
                             @error('title') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
@@ -26,7 +30,7 @@
                                 <label class="block text-sm font-medium">Fuente</label>
                                 <select name="source" class="mt-1 w-full rounded-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
                                     <option value="">Sin especificar</option>
-                                    <option value="internal_audit" @selected(old('source') == 'internal_audit')>Auditoría interna</option>
+                                    <option value="internal_audit" @selected(old('source', request('source')) == 'internal_audit')>Auditoría interna</option>
                                     <option value="external_audit" @selected(old('source') == 'external_audit')>Auditoría externa</option>
                                     <option value="complaint" @selected(old('source') == 'complaint')>Reclamo</option>
                                     <option value="survey" @selected(old('source') == 'survey')>Encuesta de satisfacción</option>
@@ -57,7 +61,7 @@
                         <div>
                             <label class="block text-sm font-medium">Descripción de la No Conformidad</label>
                             <textarea name="description" rows="3" required
-                                      class="mt-1 w-full rounded-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">{{ old('description') }}</textarea>
+                                      class="mt-1 w-full rounded-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">{{ old('description', request('description')) }}</textarea>
                             @error('description') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
 
@@ -71,7 +75,7 @@
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-sm font-medium">Referencia normativa</label>
-                                <input type="text" name="normative_reference" value="{{ old('normative_reference') }}" placeholder="Ej: NCH 2728:2015, numeral 7.5"
+                                <input type="text" name="normative_reference" value="{{ old('normative_reference', request('normative_reference')) }}" placeholder="Ej: NCH 2728:2015, numeral 7.5"
                                        class="mt-1 w-full rounded-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
                                 @error('normative_reference') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
                             </div>
@@ -101,7 +105,7 @@
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-sm font-medium">Fecha de detección</label>
-                                <input type="date" name="detected_at" value="{{ old('detected_at', now()->format('Y-m-d')) }}" required
+                                <input type="date" name="detected_at" value="{{ old('detected_at', request('detected_at', now()->format('Y-m-d'))) }}" required
                                        class="mt-1 w-full rounded-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500">
                                 @error('detected_at') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
                             </div>
