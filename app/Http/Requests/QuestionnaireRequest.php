@@ -32,11 +32,13 @@ class QuestionnaireRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['boolean'],
+            'from_template_id' => $creating
+                ? ['nullable', Rule::exists('questionnaires', 'id')->where('is_template', true)->where('type', QuestionnaireType::Custom->value)->whereNull('deleted_at')]
+                : ['prohibited'],
             'closes_at' => ['nullable', 'date'],
 
-            'association' => ['required', Rule::in(['none', 'company', 'course', 'execution'])],
+            'association' => ['required', Rule::in(['none', 'company', 'execution'])],
             'company_id' => ['nullable', 'required_if:association,company', 'exists:companies,id'],
-            'course_id' => ['nullable', 'required_if:association,course', 'exists:courses,id'],
             'execution_id' => ['nullable', 'required_if:association,execution', 'exists:executions,id'],
 
             'respondent_fields' => ['nullable', 'array:' . implode(',', array_keys(Questionnaire::RESPONDENT_FIELDS))],
@@ -56,11 +58,11 @@ class QuestionnaireRequest extends FormRequest
     {
         return [
             'company_id.required_if' => 'Selecciona la empresa.',
-            'course_id.required_if' => 'Selecciona el curso.',
             'execution_id.required_if' => 'Selecciona la ejecución.',
             'survey_template_id.required_if' => 'Elige la plantilla de satisfacción.',
             'instructor_name.required_if' => 'Escribe el nombre del relator.',
             'instructor_name.required' => 'Escribe el nombre del relator.',
+            'from_template_id.exists' => 'La plantilla elegida ya no está disponible.',
         ];
     }
 

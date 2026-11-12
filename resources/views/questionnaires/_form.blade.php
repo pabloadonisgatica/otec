@@ -5,19 +5,32 @@
     $storedFields = (array) ($questionnaire->respondent_fields ?? []);
     $closesAt = old('closes_at', $questionnaire->closes_at?->copy()->timezone(\App\Models\Questionnaire::TIMEZONE)->format('Y-m-d\TH:i'));
     $modes = ['' => 'No pedir', 'optional' => 'Opcional', 'required' => 'Obligatorio'];
+
+    // Opción del catálogo elegida (al volver con errores se conserva).
+    $selectedKey = old('catalog_key', $catalog->firstWhere('type', old('type', $questionnaire->type?->value))['key'] ?? null);
 @endphp
 
 <form method="POST" enctype="multipart/form-data"
       action="{{ $exists ? route('questionnaires.update', $questionnaire) : route('questionnaires.store') }}"
       x-data="{
+          // Crear: 1 = tipo, 2 = datos (con errores de validación se vuelve directo al 2). Editar: siempre datos.
+          step: {{ $exists || $errors->any() ? 2 : 1 }},
+          chosen: null,
           type: @js(old('type', $questionnaire->type?->value)),
-          association: @js(old('association', $questionnaire->associationType())),
+          surveyTemplate: @js((string) old('survey_template_id', '')),
+          association: @js(old('association', $questionnaire->associationType() === 'course' ? 'none' : $questionnaire->associationType())),
           fixed: @js($fixedFields),
+          next() { this.step = 2; window.scrollTo({ top: 0, behavior: 'smooth' }); },
+          back() { this.step = 1; window.scrollTo({ top: 0, behavior: 'smooth' }); },
       }"
+      @questionnaire-option="chosen = $event.detail"
       class="space-y-6">
     @csrf
     @if ($exists)
         @method('PUT')
+    @endif
+    @if ($wizard ?? false)
+        <input type="hidden" name="nuevo" value="1">
     @endif
 
     @if ($errors->any())
@@ -30,7 +43,12 @@
         </div>
     @endif
 
-    {{-- Tipo --}}
+    @unless ($exists)
+        @include('questionnaires.partials.wizard-steps', ['alpine' => true])
+    @endunless
+
+    {{-- Paso 1 (crear) / tipo fijo (editar) --}}
+    <div x-show="step === 1 || {{ $exists ? 'true' : 'false' }}" class="space-y-6">
     <x-ui.card>
         <div class="p-6">
             <h3 class="text-sm font-semibold text-gray-900">Tipo de encuesta</h3>
@@ -39,21 +57,40 @@
                 <p class="mt-2 text-sm text-gray-800">{{ $questionnaire->type->label() }}</p>
                 <p class="text-xs text-gray-500">{{ $questionnaire->type->description() }} El tipo no se puede cambiar después de crear la encuesta.</p>
             @else
-                <p class="mt-1 text-xs text-gray-500">No se puede cambiar después.</p>
+                <p class="mt-1 text-xs text-gray-500">Elige un tipo o una plantilla. No se puede cambiar después.</p>
 
-                <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-                    @foreach ($types as $option)
-                        <label class="cursor-pointer rounded-lg border p-4 transition"
-                               :class="type === '{{ $option->value }}' ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200 hover:bg-gray-50'">
-                            <input type="radio" name="type" value="{{ $option->value }}" x-model="type" class="sr-only">
-                            <span class="block text-sm font-medium text-gray-900">{{ $option->label() }}</span>
-                            <span class="mt-1 block text-xs text-gray-500">{{ $option->description() }}</span>
-                        </label>
-                    @endforeach
-                </div>
+                @include('questionnaires.partials.type-picker', ['options' => $catalog, 'groups' => $catalogGroups, 'selectedKey' => $selectedKey])
             @endif
         </div>
     </x-ui.card>
+
+    @unless ($exists)
+        <div class="flex justify-end gap-2">
+            <a href="{{ route('questionnaires.index') }}" class="px-4 py-2 rounded bg-gray-100 text-gray-800 hover:bg-gray-200">Cancelar</a>
+            <button type="button" @click="next()" :disabled="! chosen"
+                    class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed">
+                Siguiente
+            </button>
+        </div>
+    @endunless
+    </div>
+
+    {{-- Paso 2: datos de la encuesta --}}
+    <div x-show="step === 2" x-cloak class="space-y-6">
+
+    @unless ($exists)
+        {{-- Encuesta elegida en el paso 1 --}}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3">
+            <div class="min-w-0">
+                <p class="text-xs text-indigo-700">Encuesta seleccionada</p>
+                <p class="text-sm font-semibold text-gray-900">
+                    <span x-text="chosen?.title"></span>
+                    <span class="ml-1 text-xs font-normal text-gray-500" x-text="chosen ? '· ' + chosen.badge : ''"></span>
+                </p>
+            </div>
+            <button type="button" @click="back()" class="text-sm font-medium text-indigo-700 hover:underline">Cambiar</button>
+        </div>
+    @endunless
 
     {{-- Encuesta de satisfacción: plantilla y relator --}}
     <div x-show="type === 'satisfaction'" x-cloak>
@@ -70,7 +107,7 @@
                         <p class="mt-1 text-sm text-gray-800">{{ $questionnaire->settings['template']['name'] ?? '—' }}</p>
                         <p class="text-xs text-gray-500">Se copió al crear la encuesta. Si la plantilla cambia en Configuración, esta encuesta no cambia.</p>
                     @else
-                        <select name="survey_template_id" :disabled="type !== 'satisfaction'" class="mt-1 w-full rounded-md border-gray-300">
+                        <select name="survey_template_id" x-model="surveyTemplate" :disabled="type !== 'satisfaction'" class="mt-1 w-full rounded-md border-gray-300">
                             <option value="">Selecciona una plantilla…</option>
                             @foreach ($surveyTemplates as $template)
                                 <option value="{{ $template->id }}" @selected(old('survey_template_id') == $template->id)>{{ $template->name }}</option>
@@ -141,7 +178,7 @@
             </div>
 
             <div class="flex flex-wrap gap-4 text-sm">
-                @foreach (['none' => 'Nada', 'company' => 'Empresa', 'course' => 'Curso', 'execution' => 'Ejecución'] as $key => $label)
+                @foreach (['none' => 'Nada', 'company' => 'Empresa', 'execution' => 'Ejecución'] as $key => $label)
                     <label class="inline-flex items-center gap-2 text-gray-700">
                         <input type="radio" name="association" value="{{ $key }}" x-model="association" class="border-gray-300 text-indigo-600">
                         {{ $label }}
@@ -156,12 +193,12 @@
                 @endforeach
             </select>
 
-            <select name="course_id" x-show="association === 'course'" x-cloak :disabled="association !== 'course'" class="w-full rounded-md border-gray-300">
-                <option value="">Selecciona un curso…</option>
-                @foreach ($courses as $course)
-                    <option value="{{ $course->id }}" @selected(old('course_id', $questionnaire->course_id) == $course->id)>{{ $course->name }}</option>
-                @endforeach
-            </select>
+            @if ($questionnaire->course_id && ! $questionnaire->execution_id)
+                <p class="text-xs text-amber-700">
+                    Esta encuesta estaba asociada al curso {{ $questionnaire->course?->name }}. Las encuestas ya no se asocian a cursos:
+                    elige una empresa o una ejecución. Al guardar, se quita la asociación al curso.
+                </p>
+            @endif
 
             <select name="execution_id" x-show="association === 'execution'" x-cloak :disabled="association !== 'execution'" class="w-full rounded-md border-gray-300">
                 <option value="">Selecciona una ejecución…</option>
@@ -235,9 +272,16 @@
     </x-ui.card>
 
     <div class="flex justify-end gap-2">
-        <a href="{{ route('questionnaires.index') }}" class="px-4 py-2 rounded bg-gray-100 text-gray-800 hover:bg-gray-200">Cancelar</a>
-        <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500">
-            {{ $exists ? 'Guardar cambios' : 'Crear encuesta' }}
-        </button>
+        @if ($exists && ($wizard ?? false))
+            <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500">Siguiente: preguntas</button>
+        @elseif ($exists)
+            <a href="{{ route('questionnaires.index') }}" class="px-4 py-2 rounded bg-gray-100 text-gray-800 hover:bg-gray-200">Cancelar</a>
+            <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500">Guardar cambios</button>
+        @else
+            <button type="button" @click="back()" class="px-4 py-2 rounded bg-gray-100 text-gray-800 hover:bg-gray-200">Atrás</button>
+            <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500"
+                    x-text="type === 'custom' ? 'Siguiente: preguntas' : 'Crear encuesta'">Crear encuesta</button>
+        @endif
+    </div>
     </div>
 </form>

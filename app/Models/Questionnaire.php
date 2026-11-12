@@ -41,6 +41,7 @@ class Questionnaire extends Model
         'name',
         'description',
         'is_active',
+        'is_template',
         'closes_at',
         'company_id',
         'course_id',
@@ -53,6 +54,7 @@ class Questionnaire extends Model
     protected $casts = [
         'type' => QuestionnaireType::class,
         'is_active' => 'boolean',
+        'is_template' => 'boolean',
         'closes_at' => 'datetime',
         'respondent_fields' => 'array',
         'settings' => 'array',
@@ -219,6 +221,18 @@ class Questionnaire extends Model
         }
 
         return $this->company ? 'Empresa ' . $this->company->name : null;
+    }
+
+    /** Encuesta libre creada a partir de una plantilla guardada. */
+    public function createdFromTemplate(): bool
+    {
+        return ! empty($this->settings['from_template_id']);
+    }
+
+    /** Solo una encuesta libre "original" (no copiada de una plantilla) se guarda como plantilla. */
+    public function canBeTemplate(): bool
+    {
+        return $this->type === QuestionnaireType::Custom && ! $this->createdFromTemplate();
     }
 
     public function associationType(): string

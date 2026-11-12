@@ -38,7 +38,7 @@ class QuestionnaireService
             'is_active' => (bool) ($data['is_active'] ?? false),
             'closes_at' => $this->toUtc($data['closes_at'] ?? null),
             'company_id' => $association === 'company' ? $data['company_id'] : null,
-            'course_id' => $association === 'course' ? $data['course_id'] : null,
+            'course_id' => null, // las encuestas ya no se asocian a un curso
             'execution_id' => $association === 'execution' ? $data['execution_id'] : null,
             'respondent_fields' => $this->respondentFields($questionnaire->type, $data['respondent_fields'] ?? []),
         ]);
@@ -47,7 +47,20 @@ class QuestionnaireService
 
         $this->syncBanner($questionnaire, $banner, $removeBanner);
 
-        $questionnaire->save();
+        $creating = ! $questionnaire->exists;
+
+        DB::transaction(function () use ($questionnaire, $data, $creating) {
+            $questionnaire->save();
+
+            // Nueva encuesta a partir de una plantilla guardada: copia sus preguntas.
+            if ($creating && $questionnaire->type === QuestionnaireType::Custom && ! empty($data['from_template_id'])) {
+                $this->builder->copy(Questionnaire::findOrFail($data['from_template_id']), $questionnaire);
+
+                // Queda registrado el origen: una copia de plantilla no se ofrece como plantilla.
+                $questionnaire->settings = ['from_template_id' => (int) $data['from_template_id']] + (array) $questionnaire->settings;
+                $questionnaire->save();
+            }
+        });
 
         return $questionnaire;
     }
@@ -61,6 +74,7 @@ class QuestionnaireService
         return DB::transaction(function () use ($original) {
             $copy = $original->replicate(['token', 'closes_at', 'banner_path']);
             $copy->name = mb_substr('Copia de ' . $original->name, 0, 255);
+            $copy->is_template = false;
 
             if ($original->banner_path && Storage::disk('public')->exists($original->banner_path)) {
                 $copy->banner_path = self::BANNER_DIRECTORY . '/' . Str::random(40) . '.' . pathinfo($original->banner_path, PATHINFO_EXTENSION);

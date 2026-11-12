@@ -128,7 +128,26 @@
         <div class="max-w-4xl mx-auto sm:px-6 lg:px-8">
             <x-breadcrumb :items="$breadcrumbs" />
 
-            @include('questionnaires._tabs', ['current' => 'builder'])
+            @php $wizard = request()->boolean('nuevo'); @endphp
+
+            {{-- Dentro del asistente (?nuevo=1) no se muestran las pestañas de la encuesta --}}
+            @if ($wizard)
+                @include('questionnaires.partials.wizard-steps', ['current' => 3, 'questionnaire' => $questionnaire])
+            @else
+                @include('questionnaires._tabs', ['current' => 'builder'])
+            @endif
+
+            {{-- Contexto: qué encuesta es y a qué está asociada --}}
+            <div class="mb-6 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm sm:grid-cols-2">
+                <div>
+                    <p class="text-xs text-gray-500">Tipo de encuesta</p>
+                    <p class="font-medium text-gray-900">{{ $questionnaire->type->label() }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-500">Asociada a</p>
+                    <p class="font-medium text-gray-900">{{ $questionnaire->associationLabel() ?? 'Sin asociación' }}</p>
+                </div>
+            </div>
 
             @if ($responsesCount > 0)
                 <div class="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -154,6 +173,9 @@
                   @input="dirty = true" @submit="dirty = false"
                   class="space-y-6">
                 @csrf
+                @if ($wizard)
+                    <input type="hidden" name="nuevo" value="1">
+                @endif
                 @method('PUT')
 
                 <template x-for="(section, si) in sections" :key="section.uid">
@@ -282,17 +304,43 @@
                     + Agregar sección
                 </button>
 
-                {{-- Barra de guardado --}}
+                {{--
+                    Barra de guardado. Una sola acción principal (Finalizar / Guardar preguntas);
+                    "Guardar borrador" es secundaria y "plantilla" es una opción que acompaña al
+                    guardado, no un botón más: así no compiten tres botones parecidos.
+                --}}
                 <div class="fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white">
-                    <div class="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+                    <div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6 lg:px-8">
                         <p class="text-sm text-gray-600">
                             <span x-text="totalQuestions() + (totalQuestions() === 1 ? ' pregunta' : ' preguntas')"></span>
                             · <span x-text="sections.length + (sections.length === 1 ? ' sección' : ' secciones')"></span>
                             <span x-show="dirty" x-cloak class="ms-2 font-medium text-amber-700">Cambios sin guardar</span>
                         </p>
-                        <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500">
-                            Guardar preguntas
-                        </button>
+                        <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                            @if ($questionnaire->canBeTemplate())
+                                <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-gray-700"
+                                       title="Queda disponible en «Nueva encuesta» → Mis plantillas, con estas mismas preguntas.">
+                                    <input type="hidden" name="is_template" value="0">
+                                    <input type="checkbox" name="is_template" value="1" class="rounded border-gray-300 text-indigo-600"
+                                           @checked(old('is_template', $questionnaire->is_template))>
+                                    Guardar también como plantilla
+                                </label>
+                            @endif
+
+                            @if ($wizard)
+                                <button type="submit" class="px-3 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 hover:underline"
+                                        title="Guarda lo avanzado. Puedes seguir después.">
+                                    Guardar borrador
+                                </button>
+                                <button type="submit" name="finish" value="1" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500">
+                                    Finalizar encuesta
+                                </button>
+                            @else
+                                <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-500">
+                                    Guardar preguntas
+                                </button>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </form>

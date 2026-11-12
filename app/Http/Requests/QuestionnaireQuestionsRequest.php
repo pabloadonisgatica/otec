@@ -21,6 +21,7 @@ class QuestionnaireQuestionsRequest extends FormRequest
     {
         return [
             'sections' => ['nullable', 'array', 'max:30'],
+            'is_template' => ['boolean'],
             'sections.*.id' => ['nullable', 'integer'],
             'sections.*.title' => ['nullable', 'string', 'max:255'],
             'sections.*.description' => ['nullable', 'string', 'max:2000'],

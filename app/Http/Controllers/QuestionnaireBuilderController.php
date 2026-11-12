@@ -40,8 +40,21 @@ class QuestionnaireBuilderController extends Controller
 
         $this->builder->sync($questionnaire, $request->sections());
 
+        if ($questionnaire->canBeTemplate() && $request->has('is_template')) {
+            $questionnaire->update(['is_template' => $request->boolean('is_template')]);
+        }
+
+        // Fin del asistente: a Compartir (link y QR).
+        if ($request->boolean('finish')) {
+            return redirect()
+                ->route('questionnaires.share', $questionnaire)
+                ->with('success', $questionnaire->is_template
+                    ? 'Encuesta lista y guardada como plantilla. Comparte el link o el QR.'
+                    : 'Encuesta lista. Comparte el link o el QR.');
+        }
+
         return redirect()
-            ->route('questionnaires.builder.edit', $questionnaire)
+            ->route('questionnaires.builder.edit', $request->boolean('nuevo') ? [$questionnaire, 'nuevo' => 1] : $questionnaire)
             ->with('success', 'Preguntas guardadas.');
     }
 }

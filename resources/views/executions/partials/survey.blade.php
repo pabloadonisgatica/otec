@@ -2,8 +2,8 @@
 
     <x-slot:header>
         <x-ui.section-header
-            title="Encuesta de satisfacción"
-            subtitle="Se genera un link y QR únicos para esta ejecución, a partir de una plantilla." />
+            title="Encuestas"
+            subtitle="Encuestas del módulo Encuestas asociadas a esta ejecución." />
     </x-slot:header>
 
     @if ($execution->executionSurvey)
@@ -84,7 +84,7 @@
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="text-red-600 text-xs hover:underline">
-                            Eliminar encuesta y elegir otra plantilla
+                            Eliminar encuesta
                         </button>
                     </form>
                 </div>
@@ -148,33 +148,61 @@
 
         @endif
 
-    @else
+    @endif
 
-        <form method="POST" action="{{ route('executions.survey-template.store', $execution) }}" class="flex items-end gap-3">
-            @csrf
+    {{-- Encuestas del módulo Encuestas asociadas a esta ejecución --}}
+    @php
+        $newSurveyUrl = route('questionnaires.create', ['execution_id' => $execution->id]);
+    @endphp
 
-            <div class="flex-1">
-                <label class="block text-sm font-medium text-gray-700 mb-1">Plantilla de encuesta</label>
-                <select name="survey_template_id" class="w-full rounded-lg border-gray-300" required>
-                    <option value="">Seleccione una plantilla...</option>
-                    @foreach ($activeSurveyTemplates as $template)
-                        <option value="{{ $template->id }}">{{ $template->name }}</option>
-                    @endforeach
-                </select>
+    @if ($executionQuestionnaires->isNotEmpty())
+        <div class="{{ $execution->executionSurvey ? 'mt-8 border-t pt-6' : '' }}">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-semibold text-gray-900">Encuestas asociadas</h3>
+                <a href="{{ $newSurveyUrl }}" class="text-sm text-indigo-600 hover:underline">+ Crear otra encuesta</a>
             </div>
 
-            <button type="submit" class="px-5 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">
-                Nueva encuesta
-            </button>
-        </form>
-
-        @if ($activeSurveyTemplates->isEmpty())
-            <p class="text-xs text-amber-600 mt-3">
-                No hay plantillas activas todavía. Créalas en
-                <a href="{{ route('survey-templates.index') }}" class="underline">Configuración → Plantillas de satisfacción</a>.
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr class="text-left border-b bg-gray-50">
+                            <th class="py-2 px-3">Encuesta</th>
+                            <th class="py-2 px-3">Tipo</th>
+                            <th class="py-2 px-3">Estado</th>
+                            <th class="py-2 px-3 text-right">Respuestas</th>
+                            <th class="py-2 px-3"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($executionQuestionnaires as $questionnaire)
+                            <tr class="border-b hover:bg-gray-50">
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $questionnaire->name }}</td>
+                                <td class="py-2 px-3 text-gray-600">{{ $questionnaire->type->label() }}</td>
+                                <td class="py-2 px-3"><x-ui.status-badge domain="questionnaire" :status="$questionnaire->status()" /></td>
+                                <td class="py-2 px-3 text-right tabular-nums">{{ $questionnaire->responses_count }}</td>
+                                <td class="py-2 px-3 text-right whitespace-nowrap">
+                                    <a href="{{ route('questionnaires.results.summary', $questionnaire) }}" class="text-indigo-600 hover:underline">Ver resultados</a>
+                                    <span class="text-gray-300 mx-1">·</span>
+                                    <a href="{{ route('questionnaires.edit', $questionnaire) }}" class="text-indigo-600 hover:underline">Link y QR</a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @elseif (! $execution->executionSurvey)
+        <div class="rounded-lg border-2 border-dashed border-gray-200 px-6 py-10 text-center">
+            <p class="font-medium text-gray-900">Esta ejecución todavía no tiene encuesta</p>
+            <p class="mt-1 text-sm text-gray-500">
+                Las encuestas se crean en el módulo Encuestas. Al crearla, asóciala a esta ejecución
+                y aquí verás su estado y sus respuestas.
             </p>
-        @endif
-
+            <a href="{{ $newSurveyUrl }}"
+               class="mt-4 inline-flex items-center px-4 py-2 rounded-md bg-indigo-600 text-white text-sm hover:bg-indigo-700">
+                Crear encuesta para esta ejecución
+            </a>
+        </div>
     @endif
 
 </x-ui.section>

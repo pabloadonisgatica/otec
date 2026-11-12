@@ -141,8 +141,10 @@ class ExecutionController extends Controller
 
         $planningValidation = $planningValidationService->validate($execution);
         $surveySummary = $surveyService->summary($execution);
-        $activeSurveyTemplates = \App\Models\SurveyTemplate::where('active', true)
-            ->orderBy('name')
+        // Las encuestas se crean en el módulo Encuestas y se asocian a la ejecución.
+        $executionQuestionnaires = \App\Models\Questionnaire::where('execution_id', $execution->id)
+            ->withCount('responses')
+            ->latest()
             ->get();
 
         $executionSurveyResults = $execution->executionSurvey
@@ -168,7 +170,7 @@ class ExecutionController extends Controller
             'tab',
             'planningValidation',
             'surveySummary',
-            'activeSurveyTemplates',
+            'executionQuestionnaires',
             'executionSurveyResults',
             'checklistItems',
             'checklistResponses',
