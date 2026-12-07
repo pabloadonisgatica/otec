@@ -8,6 +8,7 @@ use App\Services\AttendanceService;
 use App\Services\EvaluationService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 
 class ClassBookController extends Controller
 {
@@ -84,8 +85,9 @@ class ClassBookController extends Controller
     }
 
     /**
-     * Generar el Libro de Control de Clases en blanco,
-     * listo para imprimir y llevar a la clase presencial.
+     * Libro de Control de Clases en blanco para imprimir: carta horizontal,
+     * una hoja de asistencia por sesión. Sin sesiones generadas, sale una
+     * sola hoja con la fecha para completar a mano.
      */
     public function pdf(Execution $execution)
     {
@@ -97,15 +99,23 @@ class ClassBookController extends Controller
             'instructors',
         ]);
 
-        $otecName = AppSetting::get('otec_name', 'Nombre de la OTEC no configurado');
+        $sessions = $execution->sessions
+            ->sortBy(fn ($session) => $session->session_date . ' ' . $session->start_time)
+            ->values();
+
+        // DomPDF guarda aquí la caché de las fuentes.
+        File::ensureDirectoryExists(storage_path('fonts'));
 
         $pdf = Pdf::loadView('executions.classbook-pdf', [
             'execution' => $execution,
-            'otecName' => $otecName,
-        ])->setPaper('letter', 'portrait');
+            'otecName' => AppSetting::get('otec_name', 'Nombre de la OTEC no configurado'),
+            'sheets' => $sessions->isEmpty() ? collect([null]) : $sessions,
+            'fonts' => [
+                'regular' => resource_path('fonts/PlusJakartaSans-Regular.ttf'),
+                'bold' => resource_path('fonts/PlusJakartaSans-Bold.ttf'),
+            ],
+        ])->setPaper('letter', 'landscape');
 
-        $filename = 'libro-de-clases-' . $execution->internal_code . '.pdf';
-
-        return $pdf->stream($filename);
+        return $pdf->stream('libro-de-clases-' . $execution->internal_code . '.pdf');
     }
 }

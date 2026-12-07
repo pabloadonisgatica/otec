@@ -111,7 +111,7 @@ class QuestionnaireService
 
     /**
      * Encuesta de satisfacción libre: al crearla se congela una copia de la plantilla.
-     * Después solo cambia el nombre del relator, y solo mientras no tenga respuestas.
+     * Después solo cambia el nombre del relator (el escrito a mano), y solo mientras no tenga respuestas.
      */
     private function syncSatisfactionSettings(Questionnaire $questionnaire, array $data): void
     {
@@ -121,7 +121,8 @@ class QuestionnaireService
 
         if (! $questionnaire->exists) {
             $template = SurveyTemplate::with('sections.fields')->findOrFail($data['survey_template_id']);
-            $questionnaire->settings = SatisfactionInstrument::settingsFor($template, $data['instructor_name']);
+            // Asociada a una ejecución, no hay nombre escrito: se evalúa a sus relatores.
+            $questionnaire->settings = SatisfactionInstrument::settingsFor($template, (string) ($data['instructor_name'] ?? ''));
 
             return;
         }

@@ -11,10 +11,19 @@ use Throwable;
  * El CSV que guarda Excel en Chile usa ";" y codificación Windows-1252:
  * ambos se detectan solos. Las filas vacías se ignoran, pero cada fila
  * conserva su número de línea real para que los errores apunten bien.
+ *
+ * La fila de encabezados se busca entre las primeras filas: los archivos de
+ * los clientes suelen traer un título o el nombre de la empresa arriba.
  */
 class ImportFileReader
 {
     public const MAX_ROWS = 1000;
+
+    /** Filas con datos en las que se busca el encabezado. */
+    private const HEADER_SCAN_ROWS = 10;
+
+    /** Campos reconocidos que necesita una fila para ser el encabezado. */
+    private const HEADER_MIN_FIELDS = 2;
 
     /**
      * @return array{headers: string[], rows: array<int, array{line: int, values: string[]}>}
@@ -38,10 +47,20 @@ class ImportFileReader
             throw new ImportFileException('El archivo no tiene datos.');
         }
 
-        // array_shift reindexaría las claves y perderíamos los números de línea.
-        $headerKey = array_key_first($matrix);
-        $headers = array_map(fn ($value) => trim((string) $value), array_values($matrix[$headerKey]));
-        unset($matrix[$headerKey]);
+        // Se descartan las filas anteriores al encabezado (título, logo, empresa).
+        // Se trabaja con claves para no perder los números de línea.
+        $headerKey = $this->findHeaderKey($matrix);
+        $headers = $this->normalizeRow($matrix[$headerKey]);
+
+        foreach (array_keys($matrix) as $key) {
+            if ($key <= $headerKey) {
+                unset($matrix[$key]);
+            }
+        }
+
+        // Encabezado repetido más abajo (dos listados pegados): no es un participante.
+        $matrix = array_filter($matrix, fn ($row) => $this->normalizeRow($row) !== $headers);
+
         $width = count($headers);
 
         if ($matrix === []) {
@@ -64,6 +83,29 @@ class ImportFileReader
         }
 
         return $this->dropEmptyColumns($headers, $rows);
+    }
+
+    /**
+     * Primera fila (entre las primeras) que reconoce al menos dos campos del
+     * participante. Si ninguna calza, la primera fila con datos, como antes.
+     */
+    private function findHeaderKey(array $matrix): int
+    {
+        foreach (array_slice($matrix, 0, self::HEADER_SCAN_ROWS, true) as $key => $row) {
+            $fields = array_unique(array_filter(ParticipantImportFields::suggest($this->normalizeRow($row))));
+
+            if (count($fields) >= self::HEADER_MIN_FIELDS) {
+                return $key;
+            }
+        }
+
+        return array_key_first($matrix);
+    }
+
+    /** @return string[] */
+    private function normalizeRow(array $row): array
+    {
+        return array_map(fn ($value) => trim((string) $value), array_values($row));
     }
 
     private function readSpreadsheet(string $path): array

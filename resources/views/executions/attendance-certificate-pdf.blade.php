@@ -58,7 +58,7 @@
         </p>
         <p class="name">{{ $certificate['name'] }}</p>
         <p class="lead">
-            RUT {{ $certificate['rut'] }}{{ $certificate['company'] ? ', de ' . $certificate['company'] . ',' : '' }}
+            {{ $certificate['rut'] ? 'RUT ' . $certificate['rut'] : '' }}{{ $certificate['company'] ? ($certificate['rut'] ? ', de ' : 'de ') . $certificate['company'] . ',' : '' }}
             asistió al curso <strong>{{ $course_name }}</strong>{{ $period ? ', ' . $period : '' }}.
         </p>
 

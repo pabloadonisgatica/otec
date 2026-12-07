@@ -14,6 +14,7 @@ class Participant extends Model
         'last_name',
         'email',
         'phone',
+        'position',
         'company_id',
         'status',
         'notes',

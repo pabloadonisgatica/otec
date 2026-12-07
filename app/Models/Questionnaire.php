@@ -130,6 +130,15 @@ class Questionnaire extends Model
         return $this->belongsTo(Execution::class);
     }
 
+    /**
+     * Relatores de la ejecución asociada (id => nombre). Los evalúa la
+     * encuesta de satisfacción en vez de un relator escrito a mano.
+     */
+    public function executionInstructors(): array
+    {
+        return $this->execution?->instructors->pluck('name', 'id')->all() ?? [];
+    }
+
     /** active | inactive | closed */
     public function status(): string
     {

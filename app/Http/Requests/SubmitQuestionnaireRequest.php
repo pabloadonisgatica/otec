@@ -66,6 +66,8 @@ class SubmitQuestionnaireRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'answers.instructor.required' => 'Elige el relator que te hizo clases.',
+            'answers.instructor.in' => 'El relator elegido no corresponde a este curso.',
             'answers.*.required' => 'Responde :attribute.',
             'answers.*.min' => 'Elige al menos una opción en :attribute.',
             'answers.*.in' => 'Elige una opción válida en :attribute.',

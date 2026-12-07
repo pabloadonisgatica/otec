@@ -72,6 +72,7 @@
                                 <th class="px-4 py-3">Apellidos</th>
                                 <th class="px-4 py-3">Correo</th>
                                 <th class="px-4 py-3">Teléfono</th>
+                                <th class="px-4 py-3">Cargo</th>
                                 <th class="px-4 py-3">Estado</th>
                             </tr>
                         </thead>
@@ -79,11 +80,12 @@
                             @foreach ($review['rows'] as $row)
                                 <tr class="align-top">
                                     <td class="px-4 py-3 text-gray-500">{{ $row['line'] }}</td>
-                                    <td class="px-4 py-3 whitespace-nowrap">{{ $row['data']['rut'] ?: '—' }}</td>
+                                    <td class="px-4 py-3 whitespace-nowrap">{{ $row['data']['rut'] ?? 'Sin RUT' }}</td>
                                     <td class="px-4 py-3">{{ $row['data']['first_name'] ?: '—' }}</td>
                                     <td class="px-4 py-3">{{ $row['data']['last_name'] ?: '—' }}</td>
                                     <td class="px-4 py-3 text-gray-600">{{ $row['data']['email'] ?? '—' }}</td>
                                     <td class="px-4 py-3 text-gray-600 whitespace-nowrap">{{ $row['data']['phone'] ?? '—' }}</td>
+                                    <td class="px-4 py-3 text-gray-600">{{ $row['data']['position'] ?? '—' }}</td>
                                     <td class="px-4 py-3">
                                         <span class="inline-block rounded-full px-2 py-0.5 text-xs font-medium {{ $badges[$row['status']][1] }}">
                                             {{ $badges[$row['status']][0] }}

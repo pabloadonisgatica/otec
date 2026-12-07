@@ -17,7 +17,7 @@ class InstrumentRegistry
             QuestionnaireType::GroupEvaluation => new GroupEvaluationInstrument(),
             QuestionnaireType::Leadership => new LeadershipInstrument(),
             QuestionnaireType::Satisfaction => ! empty($questionnaire?->settings['template'])
-                ? new SatisfactionInstrument($questionnaire->settings)
+                ? new SatisfactionInstrument($questionnaire->settings, $questionnaire->executionInstructors())
                 : null,
             QuestionnaireType::ClientSatisfaction => new ClientSatisfactionInstrument(),
             default => null,

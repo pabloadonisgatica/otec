@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ParticipantRequest;
 use App\Models\Company;
 use App\Models\Participant;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class ParticipantController extends Controller
                     ->orWhere('last_name', 'like', "%{$q}%")
                     ->orWhere('email', 'like', "%{$q}%")
                     ->orWhere('phone', 'like', "%{$q}%")
+                    ->orWhere('position', 'like', "%{$q}%")
                     ->orWhereHas('company', function ($q2) use ($q) {
                         $q2->where('name', 'like', "%{$q}%");
                     });
@@ -48,20 +50,9 @@ class ParticipantController extends Controller
         return view('participants.create', compact('companies', 'breadcrumbs'));
     }
 
-    public function store(Request $request)
+    public function store(ParticipantRequest $request)
     {
-        $data = $request->validate([
-            'rut' => ['required', 'string', 'max:12', 'unique:participants,rut'],
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'company_id' => ['required', 'exists:companies,id'],
-            'status' => ['required', 'in:activo,inactivo'],
-            'notes' => ['nullable', 'string'],
-        ]);
-
-        Participant::create($data);
+        Participant::create($request->validated());
 
         return redirect()
             ->route('participants.index')
@@ -80,20 +71,9 @@ class ParticipantController extends Controller
         return view('participants.edit', compact('participant', 'companies', 'breadcrumbs'));
     }
 
-    public function update(Request $request, Participant $participant)
+    public function update(ParticipantRequest $request, Participant $participant)
     {
-        $data = $request->validate([
-            'rut' => ['required', 'string', 'max:12', 'unique:participants,rut,' . $participant->id],
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
-            'company_id' => ['required', 'exists:companies,id'],
-            'status' => ['required', 'in:activo,inactivo'],
-            'notes' => ['nullable', 'string'],
-        ]);
-
-        $participant->update($data);
+        $participant->update($request->validated());
 
         return redirect()
             ->route('participants.index')
@@ -120,6 +100,7 @@ class ParticipantController extends Controller
             'name' => $participant->first_name . ' ' . $participant->last_name,
             'email' => $participant->email,
             'phone' => $participant->phone,
+            'position' => $participant->position,
             'status' => $participant->status,
             'company' => $participant->company?->name,
             'notes' => $participant->notes,

@@ -9,8 +9,12 @@ use Illuminate\Validation\Rule;
 
 /**
  * Encuesta de satisfacción libre: la misma encuesta de satisfacción de las
- * ejecuciones, para un relator cuyo nombre se escribe a mano (no está en
- * ninguna ejecución). Un relator por encuesta.
+ * ejecuciones.
+ *
+ * Asociada a una ejecución con relatores: evalúa a los relatores de la
+ * ejecución. Con varios, cada participante elige al que le hizo clases
+ * (campo answers.instructor) y evalúa solo a ese relator.
+ * Sin ejecución (o sin relatores): un relator cuyo nombre se escribe a mano.
  *
  * Las preguntas son una copia congelada de la plantilla elegida al crear la
  * encuesta: si después se edita la plantilla en Configuración, las encuestas
@@ -25,7 +29,10 @@ class SatisfactionInstrument implements Instrument
     /** @var array<int, array{number: int, label: string, type: string, options: array, required: bool}> */
     private array $fields = [];
 
-    public function __construct(private array $settings)
+    /**
+     * @param  array<int, string>  $instructors  relatores de la ejecución (id => nombre)
+     */
+    public function __construct(private array $settings, private array $instructors = [])
     {
         foreach ($this->sections() as $section) {
             foreach ($section['fields'] as $field) {
@@ -94,8 +101,18 @@ class SatisfactionInstrument implements Instrument
         return false;
     }
 
+    /** Relatores de la ejecución asociada (id => nombre). Vacío: relator escrito a mano. */
+    public function instructors(): array
+    {
+        return $this->instructors;
+    }
+
     public function instructorName(): string
     {
+        if ($this->instructors !== []) {
+            return implode(' / ', $this->instructors);
+        }
+
         return (string) ($this->settings['instructor_name'] ?? '');
     }
 
@@ -126,6 +143,10 @@ class SatisfactionInstrument implements Instrument
     {
         $rules = [];
 
+        if ($this->instructors !== []) {
+            $rules['answers.instructor'] = ['required', Rule::in(array_map('strval', array_keys($this->instructors)))];
+        }
+
         foreach ($this->fields as $number => $field) {
             $presence = $field['required'] ? 'required' : 'nullable';
 
@@ -139,7 +160,7 @@ class SatisfactionInstrument implements Instrument
 
     public function attributes(): array
     {
-        $attributes = [];
+        $attributes = ['answers.instructor' => 'el relator'];
 
         foreach ($this->fields as $number => $field) {
             $attributes["answers.{$number}"] = '«' . $field['label'] . '»';
@@ -175,9 +196,14 @@ class SatisfactionInstrument implements Instrument
     {
         $scores = collect($this->answerRows($answers))->pluck('numeric')->filter(fn ($v) => $v !== null);
 
+        $instructorId = isset($answers['instructor']) ? (int) $answers['instructor'] : null;
+
         return [
             'instrument' => $this->key(),
-            'instructor' => $this->instructorName(),
+            'instructor' => $instructorId !== null && isset($this->instructors[$instructorId])
+                ? $this->instructors[$instructorId]
+                : $this->instructorName(),
+            'instructor_id' => $instructorId,
             'average' => $scores->isNotEmpty() ? round($scores->avg(), 2) : null,
             'scale_max' => $this->scaleMax(),
         ];
@@ -214,9 +240,29 @@ class SatisfactionInstrument implements Instrument
 
         $averages = $responses->pluck('result.average')->filter(fn ($v) => $v !== null);
 
+        // Por relator: una fila por cada relator evaluado (y los de la ejecución sin respuestas).
+        $byInstructor = $responses
+            ->groupBy(fn ($response) => $response->result['instructor'] ?? '')
+            ->map(function ($group, $name) {
+                $scores = $group->pluck('result.average')->filter(fn ($v) => $v !== null);
+
+                return [
+                    'name' => $name !== '' ? $name : 'Sin relator',
+                    'count' => $group->count(),
+                    'average' => $scores->isNotEmpty() ? round($scores->avg(), 2) : null,
+                ];
+            });
+
+        foreach ($this->instructors as $name) {
+            if (! $byInstructor->has($name)) {
+                $byInstructor->put($name, ['name' => $name, 'count' => 0, 'average' => null]);
+            }
+        }
+
         return [
             'count' => $count,
             'instructor' => $this->instructorName(),
+            'by_instructor' => $byInstructor->count() > 1 ? $byInstructor->sortBy('name')->values()->all() : [],
             'template' => $this->templateName(),
             'average' => $averages->isNotEmpty() ? round($averages->avg(), 2) : null,
             'scale_max' => $this->scaleMax(),

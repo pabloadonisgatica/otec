@@ -56,8 +56,9 @@ class ParticipantImportService
     /**
      * Valida cada fila sin guardar nada.
      *
-     * Un RUT que ya existe en otra empresa queda como "move": al confirmar,
-     * el participante pasa a la empresa elegida (cambió de trabajo).
+     * Un participante que ya existe en otra empresa queda como "move": al
+     * confirmar, pasa a la empresa elegida (cambió de trabajo). Se reconoce
+     * por RUT; si la fila no trae RUT, por correo.
      *
      * @param  string[]  $mapping  índice de columna => campo
      * @return array{rows: array, counts: array<string, int>}
@@ -66,10 +67,17 @@ class ParticipantImportService
     {
         $file = $this->read($path);
 
-        $existing = Participant::query()
+        $participants = Participant::query()
             ->with('company:id,name')
-            ->get(['id', 'rut', 'company_id'])
+            ->get(['id', 'rut', 'email', 'company_id']);
+
+        $byRut = $participants
+            ->filter(fn ($participant) => Rut::clean($participant->rut) !== '')
             ->keyBy(fn ($participant) => Rut::clean($participant->rut));
+
+        $byEmail = $participants
+            ->filter(fn ($participant) => filled($participant->email))
+            ->keyBy(fn ($participant) => Str::lower($participant->email));
 
         $seen = [];
         $rows = [];
@@ -78,10 +86,9 @@ class ParticipantImportService
             $item = $this->buildRow($row, $mapping);
 
             if ($item['errors'] === []) {
-                $key = Rut::clean($item['data']['rut']);
+                [$key, $current, $label] = $this->identify($item['data'], $byRut, $byEmail);
 
-                if (isset($existing[$key])) {
-                    $current = $existing[$key];
+                if ($current) {
                     $item['participant_id'] = $current->id;
 
                     if ((int) $current->company_id === $companyId) {
@@ -92,11 +99,17 @@ class ParticipantImportService
                         $item['warnings'][] = 'Ya existe en ' . ($current->company?->name ?? 'otra empresa')
                             . ': pasará a esta empresa.';
                     }
-                } elseif (isset($seen[$key])) {
+                } elseif ($key !== null && isset($seen[$key])) {
                     $item['status'] = 'repeated';
-                    $item['errors'][] = "RUT repetido en el archivo (fila {$seen[$key]}).";
-                } else {
+                    $item['errors'][] = "{$label} repetido en el archivo (fila {$seen[$key]}).";
+                } elseif ($key !== null) {
                     $seen[$key] = $row['line'];
+                }
+
+                if ($item['data']['rut'] === null && in_array($item['status'], ['new', 'move'], true)) {
+                    $item['warnings'][] = $item['data']['email'] === null
+                        ? 'Sin RUT ni correo: no se puede comprobar si ya existe.'
+                        : 'Sin RUT: queda pendiente para cursos SENCE y diplomas.';
                 }
             }
 
@@ -112,6 +125,27 @@ class ParticipantImportService
         );
 
         return ['rows' => $rows, 'counts' => $counts];
+    }
+
+    /**
+     * Clave para detectar repetidos y participante ya registrado:
+     * por RUT si la fila lo trae; si no, por correo; si no hay ninguno, no se puede.
+     *
+     * @return array{0: ?string, 1: ?Participant, 2: string}
+     */
+    private function identify(array $data, $byRut, $byEmail): array
+    {
+        if ($data['rut'] !== null) {
+            $rut = Rut::clean($data['rut']);
+
+            return ['rut:' . $rut, $byRut[$rut] ?? null, 'RUT'];
+        }
+
+        if ($data['email'] !== null) {
+            return ['email:' . $data['email'], $byEmail[$data['email']] ?? null, 'Correo'];
+        }
+
+        return [null, null, ''];
     }
 
     /**
@@ -158,12 +192,11 @@ class ParticipantImportService
         $errors = [];
         $warnings = [];
 
+        // El RUT es opcional, pero si viene debe ser válido.
         $rawRut = $value('rut');
         $rut = Rut::isValid($rawRut) ? Rut::format($rawRut) : $rawRut;
 
-        if ($rawRut === '') {
-            $errors[] = 'Falta el RUT.';
-        } elseif (! Rut::isValid($rawRut)) {
+        if ($rawRut !== '' && ! Rut::isValid($rawRut)) {
             $errors[] = 'RUT inválido (revisa el dígito verificador).';
         }
 
@@ -196,17 +229,25 @@ class ParticipantImportService
             $phone = '';
         }
 
+        $position = $value('position');
+
+        if (mb_strlen($position) > 150) {
+            $warnings[] = 'Cargo demasiado largo: se importará sin cargo.';
+            $position = '';
+        }
+
         return [
             'line' => $row['line'],
             'status' => $errors === [] ? 'new' : 'error',
             'errors' => $errors,
             'warnings' => $warnings,
             'data' => [
-                'rut' => $rut,
+                'rut' => $rut !== '' ? $rut : null,
                 'first_name' => $firstName,
                 'last_name' => $lastName,
                 'email' => $email ?: null,
                 'phone' => $phone ?: null,
+                'position' => $position ?: null,
             ],
         ];
     }

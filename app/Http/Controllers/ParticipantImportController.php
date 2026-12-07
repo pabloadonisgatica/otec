@@ -163,7 +163,7 @@ class ParticipantImportController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Fila', 'RUT', 'Nombres', 'Apellidos', 'Correo', 'Teléfono', 'Motivo'], ';', '"', '');
+            fputcsv($out, ['Fila', 'RUT', 'Nombres', 'Apellidos', 'Correo', 'Teléfono', 'Cargo', 'Motivo'], ';', '"', '');
 
             foreach ($rows as $row) {
                 fputcsv($out, [
@@ -173,6 +173,7 @@ class ParticipantImportController extends Controller
                     $row['data']['last_name'],
                     $row['data']['email'],
                     $row['data']['phone'],
+                    $row['data']['position'],
                     implode(' ', $row['errors']),
                 ], ';', '"', '');
             }
@@ -188,12 +189,12 @@ class ParticipantImportController extends Controller
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Participantes');
         $sheet->fromArray([
-            ['RUT', 'Nombres', 'Apellido paterno', 'Apellido materno', 'Correo', 'Teléfono'],
-            ['12.345.678-5', 'Juan Andrés', 'Pérez', 'González', 'juan.perez@empresa.cl', '+56 9 1234 5678'],
+            ['RUT', 'Nombres', 'Apellido paterno', 'Apellido materno', 'Correo', 'Teléfono', 'Cargo'],
+            ['12.345.678-5', 'Juan Andrés', 'Pérez', 'González', 'juan.perez@empresa.cl', '+56 9 1234 5678', 'Supervisor'],
         ]);
-        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:G1')->getFont()->setBold(true);
 
-        foreach (range('A', 'F') as $column) {
+        foreach (range('A', 'G') as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 

@@ -8,7 +8,7 @@
     <dl class="px-6 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
         @if (($data['instructor'] ?? '') !== '')
             <div>
-                <dt class="text-xs text-gray-500">Relator evaluado</dt>
+                <dt class="text-xs text-gray-500">{{ str_contains($data['instructor'], ' / ') ? 'Relatores evaluados' : 'Relator evaluado' }}</dt>
                 <dd class="mt-1 text-base font-semibold text-gray-900">{{ $data['instructor'] }}</dd>
             </div>
             <div>
@@ -36,6 +36,41 @@
         </div>
     </dl>
 </x-ui.card>
+
+@if (! empty($data['by_instructor']))
+    <x-ui.card class="mb-4">
+        <div class="px-6 py-5">
+            <h3 class="text-sm font-semibold text-gray-900">Por relator</h3>
+            <p class="mt-1 text-xs text-gray-500">Cada participante evalúa solo al relator que le hizo clases. El detalle por pregunta de abajo suma a todos los relatores; el CSV trae el relator de cada respuesta.</p>
+
+            <table class="mt-4 min-w-full text-sm">
+                <thead class="text-left text-xs uppercase tracking-wider text-gray-500">
+                    <tr>
+                        <th class="py-2 pr-4">Relator</th>
+                        <th class="py-2 pr-4 text-right">Respuestas</th>
+                        <th class="py-2 text-right">Promedio</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach ($data['by_instructor'] as $row)
+                        <tr>
+                            <td class="py-2 pr-4 font-medium text-gray-900">{{ $row['name'] }}</td>
+                            <td class="py-2 pr-4 text-right tabular-nums">{{ $row['count'] }}</td>
+                            <td class="py-2 text-right tabular-nums">
+                                @if ($row['average'] !== null)
+                                    <strong>{{ $num($row['average']) }}</strong>
+                                    @if ($data['scale_max']) <span class="text-gray-500">de {{ $data['scale_max'] }}</span> @endif
+                                @else
+                                    <span class="text-gray-400">—</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </x-ui.card>
+@endif
 
 <div class="space-y-6">
     @foreach ($data['sections'] as $section)

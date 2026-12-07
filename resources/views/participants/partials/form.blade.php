@@ -5,10 +5,11 @@
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
     <div>
-        <label class="block text-sm font-medium text-gray-700">RUT *</label>
+        <label class="block text-sm font-medium text-gray-700">RUT</label>
         <input name="rut" value="{{ $v('rut') }}"
                class="mt-1 w-full rounded-md border-gray-300"
-               placeholder="12.345.678-9" required>
+               placeholder="12.345.678-9">
+        <p class="mt-1 text-xs text-gray-500">Opcional. Es obligatorio para cursos SENCE y se imprime en el diploma.</p>
         @error('rut') <div class="text-sm text-red-600 mt-1">{{ $message }}</div> @enderror
     </div>
 
@@ -53,6 +54,14 @@
                class="mt-1 w-full rounded-md border-gray-300"
                placeholder="+56 9 ....">
         @error('phone') <div class="text-sm text-red-600 mt-1">{{ $message }}</div> @enderror
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700">Cargo</label>
+        <input name="position" value="{{ $v('position') }}" maxlength="150"
+               class="mt-1 w-full rounded-md border-gray-300"
+               placeholder="Ej: Operador de grúa">
+        @error('position') <div class="text-sm text-red-600 mt-1">{{ $message }}</div> @enderror
     </div>
 
     <div>

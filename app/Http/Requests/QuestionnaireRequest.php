@@ -3,9 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Enums\QuestionnaireType;
+use App\Models\Execution;
 use App\Models\Questionnaire;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class QuestionnaireRequest extends FormRequest
 {
@@ -19,8 +21,11 @@ class QuestionnaireRequest extends FormRequest
         $questionnaire = $this->route('questionnaire');
         $creating = ! $questionnaire;
 
-        // Encuesta de satisfacción: el relator se pide al crear y mientras no haya respuestas.
+        // Encuesta de satisfacción: el relator se escribe a mano (al crear y mientras no
+        // haya respuestas) solo si no está asociada a una ejecución; si lo está, se
+        // evalúa a los relatores de la ejecución.
         $instructorRule = match (true) {
+            $this->input('association') === 'execution' => 'nullable',
             $creating => 'required_if:type,' . QuestionnaireType::Satisfaction->value,
             $questionnaire->type === QuestionnaireType::Satisfaction && ! $questionnaire->responses()->exists() => 'required',
             default => 'nullable',
@@ -51,6 +56,37 @@ class QuestionnaireRequest extends FormRequest
 
             'banner' => ['nullable', 'image', 'max:2048'],
             'remove_banner' => ['boolean'],
+        ];
+    }
+
+    /** Satisfacción asociada a una ejecución: la ejecución debe tener relatores a quienes evaluar. */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $questionnaire = $this->route('questionnaire');
+                $type = $questionnaire?->type?->value ?? $this->input('type');
+
+                // Con respuestas ya no se cambia a quién evalúa: no se bloquea la edición.
+                if ($questionnaire?->responses()->exists()
+                    || $type !== QuestionnaireType::Satisfaction->value
+                    || $this->input('association') !== 'execution'
+                    || ! $this->filled('execution_id')
+                    || $validator->errors()->has('execution_id')) {
+                    return;
+                }
+
+                $hasInstructors = Execution::whereKey($this->input('execution_id'))
+                    ->whereHas('instructors')
+                    ->exists();
+
+                if (! $hasInstructors) {
+                    $validator->errors()->add(
+                        'execution_id',
+                        'La ejecución no tiene relatores asignados. Asigna al menos un relator antes de crear la encuesta de satisfacción.'
+                    );
+                }
+            },
         ];
     }
 

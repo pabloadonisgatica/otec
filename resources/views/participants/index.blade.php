@@ -47,7 +47,7 @@
                             <tbody>
                                 @forelse ($participants as $participant)
                                     <tr class="border-b">
-                                        <td class="py-2">{{ $participant->rut }}</td>
+                                        <td class="py-2">{{ $participant->rut ?: 'Sin RUT' }}</td>
                                         <td class="py-2 font-medium">
                                             {{ $participant->first_name }} {{ $participant->last_name }}
                                         </td>
@@ -103,11 +103,12 @@
 
                 <template x-if="data && !loading">
                     <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                        <div><strong>RUT:</strong> <span x-text="data.rut"></span></div>
+                        <div><strong>RUT:</strong> <span x-text="data.rut ?? 'Sin RUT'"></span></div>
                         <div><strong>Nombre:</strong> <span x-text="data.name"></span></div>
                         <div><strong>Email:</strong> <span x-text="data.email ?? '-'"></span></div>
                         <div><strong>Teléfono:</strong> <span x-text="data.phone ?? '-'"></span></div>
                         <div><strong>Empresa:</strong> <span x-text="data.company ?? '-'"></span></div>
+                        <div><strong>Cargo:</strong> <span x-text="data.position ?? '-'"></span></div>
                         <div><strong>Estado:</strong> <span x-text="data.status ?? '-'"></span></div>
 
                         <div class="md:col-span-2">

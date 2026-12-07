@@ -17,12 +17,15 @@ class ParticipantImportFields
         'last_name' => 'Apellidos',
         'email' => 'Correo',
         'phone' => 'Teléfono',
+        'position' => 'Cargo',
     ];
 
-    public const REQUIRED = ['rut', 'first_name', 'last_name'];
+    /** El RUT es opcional: hay clientes que no lo entregan. */
+    public const REQUIRED = ['first_name', 'last_name'];
 
     /** Palabras que delatan cada campo en el encabezado (ya normalizado). El orden importa. */
     private const PATTERNS = [
+        'position' => ['cargo', 'puesto', 'funcion', 'ocupacion'],
         'email' => ['mail', 'correo'],
         'phone' => ['fono', 'telefono', 'celular', 'movil', 'phone', 'whatsapp'],
         'rut' => ['rut', 'run', 'dni', 'cedula', 'documento', 'digito'],
@@ -31,10 +34,10 @@ class ParticipantImportFields
     ];
 
     /** Encabezados que no son del participante aunque contengan "nombre" o "rut". */
-    private const EXCLUDE = ['empresa', 'razonsocial', 'curso', 'completo', 'relator', 'cargo'];
+    private const EXCLUDE = ['empresa', 'razonsocial', 'curso', 'completo', 'relator'];
 
     /** Campos que solo admiten una columna en la sugerencia automática. */
-    private const SINGLE = ['email', 'phone'];
+    private const SINGLE = ['email', 'phone', 'position'];
 
     /**
      * @param  string[]  $headers

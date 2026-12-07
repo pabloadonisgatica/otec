@@ -28,7 +28,7 @@
                             <strong>No necesita un formato especial:</strong> en el siguiente paso indicas qué columna es cada dato.
                         </p>
                         <p class="text-gray-500">
-                            Se necesitan al menos RUT, nombres y apellidos. Correo y teléfono son opcionales.
+                            Se necesitan al menos nombres y apellidos. RUT, correo, teléfono y cargo son opcionales (sin RUT, los repetidos se detectan por correo).
                             Máximo {{ $maxRows }} filas por carga.
                             <a href="{{ route('participants.import.template') }}" class="text-indigo-700 underline hover:text-indigo-900">Descargar plantilla Excel (opcional)</a>
                         </p>

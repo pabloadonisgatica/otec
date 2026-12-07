@@ -1,279 +1,184 @@
+{{--
+    Libro de Control de Clases: carta horizontal, una hoja por sesión.
+    Solo control de asistencia (sin contenidos ni evaluaciones).
+    Los datos que el cliente no entregó quedan en blanco para completarlos a mano.
+--}}
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
     <title>Libro de Control de Clases - {{ $execution->internal_code }}</title>
     <style>
-        @page {
-            margin: 25px 30px;
+        @font-face {
+            font-family: 'Jakarta';
+            font-weight: normal;
+            src: url('{{ $fonts['regular'] }}') format('truetype');
+        }
+        @font-face {
+            font-family: 'Jakarta';
+            font-weight: bold;
+            src: url('{{ $fonts['bold'] }}') format('truetype');
         }
 
+        @page { margin: 24px 28px; }
+
         body {
-            font-family: 'Helvetica', 'Arial', sans-serif;
-            font-size: 10px;
+            font-family: 'Jakarta', sans-serif;
+            font-size: 8.5px;
             color: #111;
         }
 
         h1 {
-            font-size: 15px;
-            text-align: center;
+            font-size: 13px;
             text-transform: uppercase;
-            margin: 0 0 12px 0;
+            margin: 0 0 8px 0;
         }
 
-        h2 {
-            font-size: 11px;
-            text-transform: uppercase;
-            background: #eee;
-            padding: 4px 6px;
-            margin: 18px 0 6px 0;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
+        table { width: 100%; border-collapse: collapse; }
 
         .header-table td {
             padding: 2px 4px;
-            font-size: 9.5px;
             vertical-align: top;
         }
 
         .header-table .label {
             font-weight: bold;
-            width: 230px;
+            width: 120px;
+            white-space: nowrap;
         }
 
-        .data-table {
-            margin-top: 4px;
+        .session {
+            margin: 10px 0 6px 0;
+            padding: 5px 6px;
+            background: #eee;
+            font-weight: bold;
+            font-size: 9.5px;
+            text-transform: uppercase;
         }
 
         .data-table th,
         .data-table td {
             border: 1px solid #999;
-            padding: 4px;
-            font-size: 8.5px;
+            padding: 3px 4px;
             text-align: left;
             vertical-align: middle;
         }
 
         .data-table th {
             background: #f0f0f0;
+            font-weight: bold;
             text-align: center;
         }
 
-        .text-center {
-            text-align: center;
-        }
+        .data-table tr { page-break-inside: avoid; }
 
-        .signature-cell {
-            height: 26px;
-        }
+        .row-cell { height: 24px; }
 
-        .page-break {
-            page-break-before: always;
-        }
+        .text-center { text-align: center; }
+
+        .page-break { page-break-before: always; }
 
         .small-note {
-            font-size: 8px;
+            font-size: 7px;
             color: #555;
-            margin-top: 4px;
+            margin-top: 6px;
         }
     </style>
 </head>
 <body>
 
+@foreach ($sheets as $sheetIndex => $session)
+    @if ($sheetIndex > 0)
+        <div class="page-break"></div>
+    @endif
+
     <h1>Libro de Control de Clases</h1>
 
     <table class="header-table">
         <tr>
-            <td class="label">CÓDIGO INTERNO CURSO:</td>
+            <td class="label">Nombre de OTEC:</td>
+            <td>{{ $otecName }}</td>
+            <td class="label">Código interno curso:</td>
             <td>{{ $execution->course->folio ?? '—' }}</td>
         </tr>
         <tr>
-            <td class="label">NOMBRE DE OTEC:</td>
-            <td>{{ $otecName }}</td>
-        </tr>
-        <tr>
-            <td class="label">NOMBRE ACTIVIDAD DE CAPACITACIÓN:</td>
+            <td class="label">Actividad de capacitación:</td>
             <td>{{ $execution->course_name }}</td>
-        </tr>
-        <tr>
-            <td class="label">CÓDIGO AUTORIZADO POR SENCE:</td>
+            <td class="label">Código SENCE:</td>
             <td>{{ $execution->course->sence_code ?? '—' }}</td>
         </tr>
         <tr>
-            <td class="label">FECHA DE EJECUCIÓN:</td>
+            <td class="label">Fecha de ejecución:</td>
             <td>
-                FECHA INICIO: {{ \Carbon\Carbon::parse($execution->start_date)->format('d/m/Y') }}
-                &nbsp;&nbsp;&nbsp;
-                FECHA TÉRMINO: {{ $execution->end_date ? \Carbon\Carbon::parse($execution->end_date)->format('d/m/Y') : '—' }}
+                {{ \Carbon\Carbon::parse($execution->start_date)->format('d/m/Y') }}
+                al {{ $execution->end_date ? \Carbon\Carbon::parse($execution->end_date)->format('d/m/Y') : '—' }}
             </td>
-        </tr>
-        <tr>
-            <td class="label">LUGAR DE EJECUCIÓN:</td>
-            <td>{{ $execution->place ?? '—' }}</td>
-        </tr>
-        <tr>
-            <td class="label">HORARIO:</td>
-            <td>{{ $execution->scheduleSummary() }}</td>
-        </tr>
-        <tr>
-            <td class="label">DURACIÓN:</td>
+            <td class="label">Duración:</td>
             <td>{{ $execution->course_hours }} horas</td>
         </tr>
         <tr>
-            <td class="label">NOMBRE(S) DE RELATOR(ES):</td>
-            <td>{{ $execution->instructors->pluck('name')->implode(' / ') ?: '—' }}</td>
+            <td class="label">Lugar de ejecución:</td>
+            <td>{{ $execution->place ?? '—' }}</td>
+            <td class="label">Horario:</td>
+            <td>{{ $execution->scheduleSummary() }}</td>
         </tr>
         <tr>
-            <td class="label">OBSERVACIONES:</td>
+            <td class="label">Relator(es):</td>
+            <td>{{ $execution->instructors->pluck('name')->implode(' / ') ?: '—' }}</td>
+            <td class="label">Observaciones:</td>
             <td>{{ $execution->observations ?? '' }}</td>
         </tr>
     </table>
 
-    {{-- ANTECEDENTES PARTICIPANTES --}}
-    <h2>Antecedentes Participantes</h2>
+    <div class="session">
+        Control de asistencia
+        @if ($session)
+            &nbsp;·&nbsp; Sesión {{ $sheetIndex + 1 }} de {{ $sheets->count() }}
+            &nbsp;·&nbsp; {{ \Carbon\Carbon::parse($session->session_date)->format('d-m-Y') }}
+            @if ($session->start_time)
+                &nbsp;·&nbsp; {{ \Carbon\Carbon::parse($session->start_time)->format('H:i') }}
+                a {{ \Carbon\Carbon::parse($session->end_time)->format('H:i') }}
+            @endif
+        @else
+            &nbsp;·&nbsp; Fecha: ____ / ____ / ________
+        @endif
+    </div>
 
     <table class="data-table">
         <thead>
             <tr>
-                <th style="width: 20px;">N°</th>
-                <th>Apellidos, Nombre</th>
-                <th>RUT</th>
-                <th>Email Participante</th>
-                <th>Empresa</th>
-                <th>Cargo Desempeñado</th>
-                <th style="width: 90px;">Firma</th>
+                <th style="width: 18px;">N°</th>
+                <th style="width: 150px;">Apellidos, Nombre</th>
+                <th style="width: 70px;">RUT</th>
+                <th style="width: 140px;">Email</th>
+                <th style="width: 110px;">Empresa</th>
+                <th style="width: 100px;">Cargo desempeñado</th>
+                <th>Firma</th>
             </tr>
         </thead>
         <tbody>
-            @foreach($execution->participants as $i => $participant)
+            @forelse ($execution->participants as $i => $participant)
                 <tr>
-                    <td class="text-center">{{ $i + 1 }}</td>
-                    <td>{{ $participant->last_name }} {{ $participant->first_name }}</td>
+                    <td class="row-cell text-center">{{ $i + 1 }}</td>
+                    <td>{{ $participant->last_name }}, {{ $participant->first_name }}</td>
                     <td>{{ $participant->rut }}</td>
                     <td>{{ $participant->email }}</td>
-                    <td>{{ $participant->company->name ?? '—' }}</td>
+                    <td>{{ $participant->company->name ?? '' }}</td>
+                    <td>{{ $participant->position }}</td>
                     <td></td>
-                    <td class="signature-cell"></td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    {{-- CONTROL DE ASISTENCIA --}}
-    <div class="page-break"></div>
-
-    <h2>
-        Control de Asistencia de Participantes
-        &nbsp;&nbsp;
-        Relator(es): {{ $execution->instructors->pluck('name')->implode(' / ') ?: '—' }}
-    </h2>
-
-    @php
-        $orderedSessions = $execution->sessions->sortBy('session_date')->values();
-    @endphp
-
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th style="width: 20px;">N°</th>
-                <th>Apellidos, Nombre</th>
-                @foreach($orderedSessions as $session)
-                    <th>
-                        {{ \Carbon\Carbon::parse($session->session_date)->format('d-m-Y') }}
-                        @if($session->start_time)
-                            <br>{{ \Carbon\Carbon::parse($session->start_time)->format('H:i') }}
-                            a {{ \Carbon\Carbon::parse($session->end_time)->format('H:i') }}
-                        @endif
-                        <br>Firma
-                    </th>
-                @endforeach
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($execution->participants as $i => $participant)
-                <tr>
-                    <td class="text-center">{{ $i + 1 }}</td>
-                    <td>{{ $participant->last_name }} {{ $participant->first_name }}</td>
-                    @foreach($orderedSessions as $session)
-                        <td class="signature-cell"></td>
-                    @endforeach
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    {{-- TEMAS TRATADOS --}}
-    <div class="page-break"></div>
-
-    <h2>Contenidos Tratados por Sesión</h2>
-
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th style="width: 70px;">Fecha</th>
-                <th>Temas / Actividades</th>
-                <th style="width: 55px;">Hora Inicio</th>
-                <th style="width: 55px;">Hora Término</th>
-                <th style="width: 100px;">Firma Instructor</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($orderedSessions as $session)
-                <tr>
-                    <td class="text-center">
-                        {{ \Carbon\Carbon::parse($session->session_date)->format('d-m-Y') }}
-                    </td>
-                    <td class="signature-cell"></td>
-                    <td class="text-center">
-                        {{ $session->start_time ? \Carbon\Carbon::parse($session->start_time)->format('H:i') : '' }}
-                    </td>
-                    <td class="text-center">
-                        {{ $session->end_time ? \Carbon\Carbon::parse($session->end_time)->format('H:i') : '' }}
-                    </td>
-                    <td class="signature-cell"></td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="text-center">Sin sesiones generadas.</td>
+                    <td colspan="7" class="text-center">La ejecución no tiene participantes inscritos.</td>
                 </tr>
             @endforelse
         </tbody>
     </table>
 
-    {{-- CONTROL DE EVALUACIONES --}}
-    <div class="page-break"></div>
-
-    <h2>Control de Evaluaciones</h2>
-
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th style="width: 20px;">N°</th>
-                <th>Apellidos, Nombre</th>
-                <th style="width: 80px;">Nota Final</th>
-                <th style="width: 160px;">Firma Conformidad Participantes</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($execution->participants as $i => $participant)
-                <tr>
-                    <td class="text-center">{{ $i + 1 }}</td>
-                    <td>{{ $participant->last_name }} {{ $participant->first_name }}</td>
-                    <td class="signature-cell"></td>
-                    <td class="signature-cell"></td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
     <p class="small-note">
-        Documento generado para impresión y registro manual durante la ejecución presencial.
-        Generado el {{ now()->format('d-m-Y H:i') }}.
+        Documento para impresión y registro manual de asistencia. Generado el {{ now()->format('d-m-Y H:i') }}.
     </p>
+@endforeach
 
 </body>
 </html>
