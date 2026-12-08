@@ -133,10 +133,22 @@ class Questionnaire extends Model
     /**
      * Relatores de la ejecución asociada (id => nombre). Los evalúa la
      * encuesta de satisfacción en vez de un relator escrito a mano.
+     * Las encuestas que ya tienen un relator escrito a mano (creadas antes de
+     * este cambio) lo conservan: no cambian a mitad de camino.
      */
     public function executionInstructors(): array
     {
+        if ($this->hasManualInstructor()) {
+            return [];
+        }
+
         return $this->execution?->instructors->pluck('name', 'id')->all() ?? [];
+    }
+
+    /** Encuesta de satisfacción con el nombre del relator escrito a mano. */
+    public function hasManualInstructor(): bool
+    {
+        return trim((string) ($this->settings['instructor_name'] ?? '')) !== '';
     }
 
     /** active | inactive | closed */

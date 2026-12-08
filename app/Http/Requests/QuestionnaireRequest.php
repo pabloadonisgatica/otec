@@ -24,8 +24,10 @@ class QuestionnaireRequest extends FormRequest
         // Encuesta de satisfacción: el relator se escribe a mano (al crear y mientras no
         // haya respuestas) solo si no está asociada a una ejecución; si lo está, se
         // evalúa a los relatores de la ejecución.
+        $manualInstructor = (bool) $questionnaire?->hasManualInstructor();
+
         $instructorRule = match (true) {
-            $this->input('association') === 'execution' => 'nullable',
+            $this->input('association') === 'execution' && ! $manualInstructor => 'nullable',
             $creating => 'required_if:type,' . QuestionnaireType::Satisfaction->value,
             $questionnaire->type === QuestionnaireType::Satisfaction && ! $questionnaire->responses()->exists() => 'required',
             default => 'nullable',
@@ -67,8 +69,9 @@ class QuestionnaireRequest extends FormRequest
                 $questionnaire = $this->route('questionnaire');
                 $type = $questionnaire?->type?->value ?? $this->input('type');
 
-                // Con respuestas ya no se cambia a quién evalúa: no se bloquea la edición.
+                // Con respuestas, o con relator escrito a mano, no se cambia a quién evalúa.
                 if ($questionnaire?->responses()->exists()
+                    || $questionnaire?->hasManualInstructor()
                     || $type !== QuestionnaireType::Satisfaction->value
                     || $this->input('association') !== 'execution'
                     || ! $this->filled('execution_id')

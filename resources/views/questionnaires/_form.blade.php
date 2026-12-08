@@ -117,16 +117,18 @@
                     @endif
                 </div>
 
-                <div x-show="association === 'execution'" x-cloak class="rounded-md bg-indigo-50 border border-indigo-100 p-3 text-sm text-indigo-900">
+                @php $manualInstructor = $exists && $questionnaire->hasManualInstructor(); @endphp
+
+                <div x-show="association === 'execution' && ! {{ $manualInstructor ? 'true' : 'false' }}" x-cloak class="rounded-md bg-indigo-50 border border-indigo-100 p-3 text-sm text-indigo-900">
                     Se evalúa a los <strong>relatores asignados a la ejecución</strong>. Si son varios,
                     cada participante elige al relator que le hizo clases y evalúa solo a esa persona.
                 </div>
 
-                <div x-show="association !== 'execution'">
+                <div x-show="association !== 'execution' || {{ $manualInstructor ? 'true' : 'false' }}">
                     <label class="block text-sm font-medium text-gray-700">Nombre del relator *</label>
                     <input type="text" name="instructor_name" maxlength="150"
                            value="{{ old('instructor_name', $questionnaire->settings['instructor_name'] ?? '') }}"
-                           :disabled="type !== 'satisfaction' || association === 'execution' || {{ $hasResponses ? 'true' : 'false' }}"
+                           :disabled="type !== 'satisfaction' || (association === 'execution' && ! {{ $manualInstructor ? 'true' : 'false' }}) || {{ $hasResponses ? 'true' : 'false' }}"
                            class="mt-1 w-full rounded-md border-gray-300 disabled:bg-gray-50 disabled:text-gray-500"
                            placeholder="Ej: María González">
                     <p class="mt-1 text-xs text-gray-500">
