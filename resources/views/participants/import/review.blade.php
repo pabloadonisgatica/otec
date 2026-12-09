@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                Carga masiva de participantes
+                {{ $execution ? 'Cargar nómina en la ejecución' : 'Carga masiva de participantes' }}
             </h2>
 
             <a href="{{ route('participants.import.columns', $token) }}"
@@ -17,16 +17,30 @@
         $notImported = $counts['error'] + $counts['repeated'] + $counts['existing'];
         $badges = [
             'new' => ['Nuevo', 'bg-green-100 text-green-800'],
+            'update' => ['Se actualiza', 'bg-teal-100 text-teal-800'],
+            'enrolled' => ['Ya en la ejecución', 'bg-gray-100 text-gray-700'],
             'move' => ['Cambia de empresa', 'bg-indigo-100 text-indigo-800'],
             'existing' => ['Ya está en la empresa', 'bg-blue-50 text-blue-700'],
             'repeated' => ['Repetido', 'bg-amber-100 text-amber-800'],
             'error' => ['Con error', 'bg-red-100 text-red-800'],
         ];
-        $toSave = $counts['new'] + $counts['move'];
-        $saveLabel = collect([
-            $counts['new'] ? 'Importar ' . $counts['new'] . ($counts['new'] === 1 ? ' participante' : ' participantes') : null,
-            $counts['move'] ? ($counts['new'] ? 'mover ' : 'Mover ') . $counts['move'] . ' a esta empresa' : null,
-        ])->filter()->join(' y ');
+
+        // Nómina de una ejecución: se inscriben los nuevos, los que se actualizan y los que cambian de empresa.
+        $summary = $execution
+            ? ['new' => 'Nuevos', 'update' => 'Ya registrados', 'move' => 'Cambian de empresa', 'enrolled' => 'Ya en la ejecución', 'repeated' => 'Repetidos en el archivo', 'error' => 'Con errores']
+            : ['new' => 'Se importarán', 'move' => 'Cambian de empresa', 'existing' => 'Ya están en la empresa', 'repeated' => 'Repetidos en el archivo', 'error' => 'Con errores'];
+
+        $toSave = $counts['new'] + $counts['move'] + $counts['update'] + $counts['enrolled'];
+        $toEnroll = $counts['new'] + $counts['move'] + $counts['update'];
+
+        $saveLabel = $execution
+            ? ($toEnroll
+                ? 'Inscribir ' . $toEnroll . ($toEnroll === 1 ? ' participante' : ' participantes') . ' en la ejecución'
+                : 'Actualizar datos de ' . $counts['enrolled'] . ($counts['enrolled'] === 1 ? ' participante' : ' participantes'))
+            : collect([
+                $counts['new'] ? 'Importar ' . $counts['new'] . ($counts['new'] === 1 ? ' participante' : ' participantes') : null,
+                $counts['move'] ? ($counts['new'] ? 'mover ' : 'Mover ') . $counts['move'] . ' a esta empresa' : null,
+            ])->filter()->join(' y ');
     @endphp
 
     <div class="py-6">
@@ -37,8 +51,8 @@
             @include('participants.import._steps', ['current' => 3])
 
             {{-- Resumen --}}
-            <div class="mb-6 grid grid-cols-2 md:grid-cols-5 gap-4">
-                @foreach (['new' => 'Se importarán', 'move' => 'Cambian de empresa', 'existing' => 'Ya están en la empresa', 'repeated' => 'Repetidos en el archivo', 'error' => 'Con errores'] as $status => $label)
+            <div class="mb-6 grid grid-cols-2 {{ $execution ? 'md:grid-cols-6' : 'md:grid-cols-5' }} gap-4">
+                @foreach ($summary as $status => $label)
                     <x-ui.card class="px-5 py-4">
                         <p class="text-xs text-gray-500">{{ $label }}</p>
                         <p class="mt-1 text-2xl font-semibold {{ $status === 'new' ? 'text-green-700' : ($status === 'error' && $counts[$status] ? 'text-red-700' : 'text-gray-900') }}">
@@ -52,6 +66,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-gray-200">
                     <p class="text-sm text-gray-700">
                         {{ $state['file_name'] }} · Empresa: <span class="font-medium">{{ $company?->name }}</span>
+                        @if ($execution) · Ejecución: <span class="font-medium">{{ $execution->internal_code }}</span> @endif
                     </p>
 
                     @if ($notImported)
@@ -120,7 +135,7 @@
                             </button>
                         </form>
                     @else
-                        <span class="text-sm text-gray-500">No hay participantes nuevos ni cambios de empresa.</span>
+                        <span class="text-sm text-gray-500">{{ $execution ? 'No hay participantes para inscribir.' : 'No hay participantes nuevos ni cambios de empresa.' }}</span>
                     @endif
                 </div>
             </x-ui.card>

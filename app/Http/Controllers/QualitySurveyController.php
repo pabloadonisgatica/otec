@@ -20,7 +20,7 @@ class QualitySurveyController extends Controller
     {
         $type = $request->string('type')->toString(); // '', 'participante', 'gerencia'
 
-        $executions = Execution::with(['instructors', 'course'])
+        $executions = Execution::with(['instructors', 'course', 'satisfactionQuestionnaires.responses'])
             ->whereHas('instructors')
             ->orderByDesc('start_date')
             ->get();
@@ -37,7 +37,8 @@ class QualitySurveyController extends Controller
                     fn ($q) => $q->where('execution_id', $execution->id)
                 )
                     ->whereHas('answers', fn ($q) => $q->where('instructor_id', $instructor->id))
-                    ->count();
+                    ->count()
+                    + $this->questionnaireResponsesFor($execution, $instructor);
 
                 $managementEvaluation = SurveyResponse::where('execution_id', $execution->id)
                     ->where('evaluator_type', 'gerencia')
@@ -120,5 +121,28 @@ class QualitySurveyController extends Controller
         $response->load(['answers.question', 'execution', 'instructor']);
 
         return view('quality.surveys.show', compact('response'));
+    }
+
+    /**
+     * Respuestas de las encuestas de satisfacción del módulo de encuestas que
+     * evaluaron a este relator: por relator elegido (instructor_id) o, en las
+     * encuestas con el relator escrito a mano, por nombre.
+     */
+    private function questionnaireResponsesFor(Execution $execution, Instructor $instructor): int
+    {
+        $name = Str::lower(trim($instructor->name));
+
+        return $execution->satisfactionQuestionnaires
+            ->flatMap->responses
+            ->filter(function ($response) use ($instructor, $name) {
+                $result = (array) $response->result;
+
+                if (isset($result['instructor_id'])) {
+                    return (int) $result['instructor_id'] === $instructor->id;
+                }
+
+                return Str::lower(trim((string) ($result['instructor'] ?? ''))) === $name;
+            })
+            ->count();
     }
 }

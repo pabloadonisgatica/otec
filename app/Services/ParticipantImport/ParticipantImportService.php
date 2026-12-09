@@ -2,6 +2,7 @@
 
 namespace App\Services\ParticipantImport;
 
+use App\Models\Execution;
 use App\Models\Participant;
 use App\Support\Rut;
 use Illuminate\Http\UploadedFile;
@@ -13,13 +14,27 @@ use Illuminate\Support\Str;
  * Carga masiva de participantes en 3 pasos: subir → asignar columnas → revisar.
  * El archivo queda en el disco privado hasta confirmar; no se guarda nada
  * en la base de datos antes de la confirmación.
+ *
+ * Dos modos:
+ * - Empresa: agrega a la empresa los participantes nuevos (los que ya existen
+ *   en la empresa se omiten).
+ * - Ejecución (la nómina de un curso): crea los nuevos, actualiza los que ya
+ *   existen (solo con los datos que vienen llenos) e inscribe a todos en la
+ *   ejecución. Los participantes de la empresa que no vienen en el archivo no
+ *   se tocan.
  */
 class ParticipantImportService
 {
     private const DIRECTORY = 'imports/participants';
 
     /** Orden en la revisión: primero lo que necesita atención. */
-    private const STATUS_ORDER = ['error' => 0, 'repeated' => 1, 'move' => 2, 'existing' => 3, 'new' => 4];
+    private const STATUS_ORDER = ['error' => 0, 'repeated' => 1, 'move' => 2, 'update' => 3, 'enrolled' => 4, 'existing' => 5, 'new' => 6];
+
+    /** Estados que se guardan al confirmar. */
+    public const SAVED_STATUSES = ['new', 'move', 'update', 'enrolled'];
+
+    /** Datos del participante que se actualizan con lo que trae el archivo (si viene lleno). */
+    private const UPDATABLE = ['first_name', 'last_name', 'email', 'phone', 'position'];
 
     public function __construct(private ImportFileReader $reader)
     {
@@ -56,28 +71,20 @@ class ParticipantImportService
     /**
      * Valida cada fila sin guardar nada.
      *
-     * Un participante que ya existe en otra empresa queda como "move": al
-     * confirmar, pasa a la empresa elegida (cambió de trabajo). Se reconoce
-     * por RUT; si la fila no trae RUT, por correo.
+     * Reconoce a quien ya existe por RUT; sin RUT, por correo; sin ninguno,
+     * por nombre y apellido dentro de la empresa. Si existe en otra empresa
+     * queda como "move": al confirmar pasa a la empresa elegida.
      *
      * @param  string[]  $mapping  índice de columna => campo
      * @return array{rows: array, counts: array<string, int>}
      */
-    public function review(string $path, array $mapping, int $companyId): array
+    public function review(string $path, array $mapping, int $companyId, ?Execution $execution = null): array
     {
         $file = $this->read($path);
-
-        $participants = Participant::query()
-            ->with('company:id,name')
-            ->get(['id', 'rut', 'email', 'company_id']);
-
-        $byRut = $participants
-            ->filter(fn ($participant) => Rut::clean($participant->rut) !== '')
-            ->keyBy(fn ($participant) => Rut::clean($participant->rut));
-
-        $byEmail = $participants
-            ->filter(fn ($participant) => filled($participant->email))
-            ->keyBy(fn ($participant) => Str::lower($participant->email));
+        $index = $this->participantIndex($companyId);
+        $enrolled = $execution
+            ? $execution->participants()->pluck('participants.id')->flip()->all()
+            : [];
 
         $seen = [];
         $rows = [];
@@ -86,29 +93,26 @@ class ParticipantImportService
             $item = $this->buildRow($row, $mapping);
 
             if ($item['errors'] === []) {
-                [$key, $current, $label] = $this->identify($item['data'], $byRut, $byEmail);
+                [$key, $current, $label, $ambiguous] = $this->identify($item['data'], $index);
 
-                if ($current) {
-                    $item['participant_id'] = $current->id;
-
-                    if ((int) $current->company_id === $companyId) {
-                        $item['status'] = 'existing';
-                        $item['errors'][] = 'Ya está registrado en esta empresa.';
-                    } else {
-                        $item['status'] = 'move';
-                        $item['warnings'][] = 'Ya existe en ' . ($current->company?->name ?? 'otra empresa')
-                            . ': pasará a esta empresa.';
-                    }
-                } elseif ($key !== null && isset($seen[$key])) {
+                if ($key !== null && isset($seen[$key])) {
                     $item['status'] = 'repeated';
                     $item['errors'][] = "{$label} repetido en el archivo (fila {$seen[$key]}).";
-                } elseif ($key !== null) {
-                    $seen[$key] = $row['line'];
+                } elseif ($ambiguous) {
+                    $item['status'] = 'error';
+                    $item['errors'][] = "Hay {$ambiguous} participantes con este nombre en la empresa: agrega RUT o correo para identificarlo.";
+                } elseif ($current) {
+                    $item['participant_id'] = $current->id;
+                    $this->classifyExisting($item, $current, $companyId, $execution, $enrolled);
                 }
 
-                if ($item['data']['rut'] === null && in_array($item['status'], ['new', 'move'], true)) {
+                if ($key !== null) {
+                    $seen[$key] ??= $row['line'];
+                }
+
+                if ($item['data']['rut'] === null && $item['status'] === 'new') {
                     $item['warnings'][] = $item['data']['email'] === null
-                        ? 'Sin RUT ni correo: no se puede comprobar si ya existe.'
+                        ? 'Sin RUT ni correo: se reconoce por nombre en la empresa.'
                         : 'Sin RUT: queda pendiente para cursos SENCE y diplomas.';
                 }
             }
@@ -128,51 +132,178 @@ class ParticipantImportService
     }
 
     /**
-     * Clave para detectar repetidos y participante ya registrado:
-     * por RUT si la fila lo trae; si no, por correo; si no hay ninguno, no se puede.
+     * Empresa: crea los nuevos y mueve a la empresa a los de otra (sin tocar sus datos).
+     * Ejecución: además actualiza los datos de los que ya existen y los inscribe a todos.
      *
-     * @return array{0: ?string, 1: ?Participant, 2: string}
+     * @return array{created: int, moved: int, updated: int, enrolled: int}
      */
-    private function identify(array $data, $byRut, $byEmail): array
+    public function import(array $review, int $companyId, ?Execution $execution = null): array
     {
-        if ($data['rut'] !== null) {
-            $rut = Rut::clean($data['rut']);
+        $rows = collect($review['rows'])->whereIn('status', self::SAVED_STATUSES);
 
-            return ['rut:' . $rut, $byRut[$rut] ?? null, 'RUT'];
-        }
+        return DB::transaction(function () use ($rows, $companyId, $execution) {
+            $ids = [];
+            $updated = 0;
 
-        if ($data['email'] !== null) {
-            return ['email:' . $data['email'], $byEmail[$data['email']] ?? null, 'Correo'];
-        }
+            foreach ($rows as $row) {
+                if ($row['status'] === 'new') {
+                    $ids[] = Participant::create($row['data'] + [
+                        'company_id' => $companyId,
+                        'status' => 'activo',
+                    ])->id;
 
-        return [null, null, ''];
+                    continue;
+                }
+
+                $participant = Participant::find($row['participant_id']);
+
+                if (! $participant) {
+                    continue;
+                }
+
+                if ($row['status'] === 'move') {
+                    $participant->company_id = $companyId;
+                }
+
+                if ($execution) {
+                    $this->fillFromRow($participant, $row['data']);
+                }
+
+                if ($participant->isDirty()) {
+                    $participant->save();
+                    $updated += $row['status'] !== 'move' ? 1 : 0;
+                }
+
+                $ids[] = $participant->id;
+            }
+
+            $enrolled = $execution
+                ? count($execution->participants()->syncWithoutDetaching($ids)['attached'])
+                : 0;
+
+            return [
+                'created' => $rows->where('status', 'new')->count(),
+                'moved' => $rows->where('status', 'move')->count(),
+                'updated' => $updated,
+                'enrolled' => $enrolled,
+            ];
+        });
     }
 
     /**
-     * Crea los participantes nuevos y pasa a la empresa elegida a los que
-     * ya existían en otra (sus datos personales no se modifican).
-     *
-     * @return array{created: int, moved: int}
+     * Participantes ya registrados, indexados para reconocerlos:
+     * por RUT, por correo y por nombre completo dentro de la empresa.
      */
-    public function import(array $review, int $companyId): array
+    private function participantIndex(int $companyId): array
     {
-        $new = array_filter($review['rows'], fn ($row) => $row['status'] === 'new');
-        $moveIds = array_column(array_filter($review['rows'], fn ($row) => $row['status'] === 'move'), 'participant_id');
+        $participants = Participant::query()
+            ->with('company:id,name')
+            ->get(['id', 'rut', 'email', 'first_name', 'last_name', 'company_id']);
 
-        DB::transaction(function () use ($new, $moveIds, $companyId) {
-            foreach ($new as $row) {
-                Participant::create($row['data'] + [
-                    'company_id' => $companyId,
-                    'status' => 'activo',
-                ]);
+        return [
+            'rut' => $participants
+                ->filter(fn ($participant) => Rut::clean($participant->rut) !== '')
+                ->keyBy(fn ($participant) => Rut::clean($participant->rut)),
+            'email' => $participants
+                ->filter(fn ($participant) => filled($participant->email))
+                ->keyBy(fn ($participant) => Str::lower($participant->email)),
+            'name' => $participants
+                ->where('company_id', $companyId)
+                ->groupBy(fn ($participant) => $this->nameKey($participant->first_name, $participant->last_name)),
+        ];
+    }
+
+    /**
+     * Clave de la fila (para repetidos en el archivo) y participante que ya existe.
+     * Con RUT: si nadie tiene ese RUT, puede ser alguien registrado sin RUT
+     * (se busca por correo o nombre entre los que no tienen RUT).
+     *
+     * @return array{0: ?string, 1: ?Participant, 2: string, 3: int} clave, participante, etiqueta, coincidencias ambiguas
+     */
+    private function identify(array $data, array $index): array
+    {
+        $email = $data['email'];
+        $nameKey = $this->nameKey($data['first_name'], $data['last_name']);
+
+        if ($data['rut'] !== null) {
+            $rut = Rut::clean($data['rut']);
+
+            if (isset($index['rut'][$rut])) {
+                return ['rut:' . $rut, $index['rut'][$rut], 'RUT', 0];
             }
 
-            if ($moveIds !== []) {
-                Participant::whereIn('id', $moveIds)->update(['company_id' => $companyId]);
-            }
-        });
+            $withoutRut = fn ($participant) => $participant && Rut::clean($participant->rut) === '';
+            $byEmail = $email !== null ? ($index['email'][$email] ?? null) : null;
 
-        return ['created' => count($new), 'moved' => count($moveIds)];
+            if ($withoutRut($byEmail)) {
+                return ['rut:' . $rut, $byEmail, 'RUT', 0];
+            }
+
+            $byName = collect($index['name']->get($nameKey, []))->filter($withoutRut);
+
+            return ['rut:' . $rut, $byName->count() === 1 ? $byName->first() : null, 'RUT', 0];
+        }
+
+        if ($email !== null) {
+            return ['email:' . $email, $index['email'][$email] ?? null, 'Correo', 0];
+        }
+
+        $byName = collect($index['name']->get($nameKey, []));
+
+        return [
+            'name:' . $nameKey,
+            $byName->count() === 1 ? $byName->first() : null,
+            'Nombre',
+            $byName->count() > 1 ? $byName->count() : 0,
+        ];
+    }
+
+    /** Estado de una fila que corresponde a un participante ya registrado. */
+    private function classifyExisting(array &$item, Participant $current, int $companyId, ?Execution $execution, array $enrolled): void
+    {
+        if ((int) $current->company_id !== $companyId) {
+            $item['status'] = 'move';
+            $item['warnings'][] = 'Ya existe en ' . ($current->company?->name ?? 'otra empresa')
+                . ($execution ? ': pasará a esta empresa, se actualizan sus datos y se inscribe.' : ': pasará a esta empresa.');
+
+            return;
+        }
+
+        if (! $execution) {
+            $item['status'] = 'existing';
+            $item['errors'][] = 'Ya está registrado en esta empresa.';
+
+            return;
+        }
+
+        if (isset($enrolled[$current->id])) {
+            $item['status'] = 'enrolled';
+            $item['warnings'][] = 'Ya está en la ejecución: se actualizan sus datos.';
+
+            return;
+        }
+
+        $item['status'] = 'update';
+        $item['warnings'][] = 'Ya está registrado: se actualizan sus datos y se inscribe.';
+    }
+
+    /** Actualiza solo con los datos que vienen llenos; el RUT solo se completa si no tenía. */
+    private function fillFromRow(Participant $participant, array $data): void
+    {
+        foreach (self::UPDATABLE as $field) {
+            if (filled($data[$field] ?? null)) {
+                $participant->{$field} = $data[$field];
+            }
+        }
+
+        if (filled($data['rut']) && Rut::clean($participant->rut) === '') {
+            $participant->rut = $data['rut'];
+        }
+    }
+
+    private function nameKey(?string $firstName, ?string $lastName): string
+    {
+        return (string) Str::of($firstName . ' ' . $lastName)->ascii()->lower()->squish();
     }
 
     private function buildRow(array $row, array $mapping): array

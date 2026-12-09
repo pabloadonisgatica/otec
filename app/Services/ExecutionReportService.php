@@ -2,11 +2,9 @@
 
 namespace App\Services;
 
-use App\Enums\QuestionnaireType;
 use App\Models\AppSetting;
 use App\Models\Execution;
 use App\Models\ExecutionReport;
-use App\Models\Questionnaire;
 use App\Services\Questionnaires\Instruments\SatisfactionInstrument;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -214,11 +212,7 @@ class ExecutionReportService
     /** Encuestas de satisfacción del módulo de encuestas asociadas a la ejecución. */
     private function questionnaireSources(Execution $execution): array
     {
-        $questionnaires = Questionnaire::query()
-            ->where('execution_id', $execution->id)
-            ->where('type', QuestionnaireType::Satisfaction)
-            ->with('responses.answers')
-            ->get();
+        $questionnaires = $execution->satisfactionQuestionnaires()->with('responses.answers')->get();
 
         $sources = [];
 

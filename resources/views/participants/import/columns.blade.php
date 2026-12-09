@@ -2,10 +2,10 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                Carga masiva de participantes
+                {{ $execution ? 'Cargar nómina en la ejecución' : 'Carga masiva de participantes' }}
             </h2>
 
-            <a href="{{ route('participants.import.form') }}"
+            <a href="{{ route('participants.import.form', $execution ? ['execution_id' => $execution->id] : []) }}"
                class="underline text-sm text-gray-700 hover:text-gray-900">
                 Subir otro archivo
             </a>
@@ -45,6 +45,7 @@
                             <span class="font-medium">{{ $state['file_name'] }}</span>
                             · {{ $totalRows }} {{ $totalRows === 1 ? 'fila' : 'filas' }}
                             · Empresa: <span class="font-medium">{{ $company?->name }}</span>
+                            @if ($execution) · Ejecución: <span class="font-medium">{{ $execution->internal_code }}</span> @endif
                         </p>
                         <p class="mt-1 text-xs text-gray-500">
                             Ya asignamos las columnas que reconocimos. Revisa y corrige lo que no calce.

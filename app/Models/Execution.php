@@ -108,6 +108,17 @@ class Execution extends Model
     }
 
     /**
+     * Encuestas de satisfacción del módulo de encuestas asociadas a la ejecución
+     * (desde noviembre 2026 se crean aquí). Se suman a la encuesta antigua
+     * (executionSurvey) en el informe, los indicadores y Calidad → Encuestas.
+     */
+    public function satisfactionQuestionnaires()
+    {
+        return $this->hasMany(Questionnaire::class)
+            ->where('type', \App\Enums\QuestionnaireType::Satisfaction->value);
+    }
+
+    /**
      * Datos manuales del Informe de la ejecución.
      */
     public function report()

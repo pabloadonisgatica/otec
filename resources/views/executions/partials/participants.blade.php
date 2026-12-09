@@ -18,12 +18,12 @@
             <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
                 <p>
                     <span class="font-semibold">{{ $companyName }}</span> todavía no tiene participantes registrados.
-                    Agrégalos a la empresa y luego vuelve aquí para sumarlos a la ejecución.
+                    Carga la nómina del curso: se crean en la empresa y quedan inscritos en esta ejecución.
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <a href="{{ route('participants.import.form', ['company_id' => $execution->company_id]) }}"
+                    <a href="{{ route('participants.import.form', ['execution_id' => $execution->id]) }}"
                        class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                        Cargar desde Excel
+                        Cargar nómina (Excel)
                     </a>
                     <a href="{{ route('participants.create', ['company_id' => $execution->company_id]) }}"
                        class="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">
@@ -42,6 +42,14 @@
         @endif
 
         <div class="flex flex-wrap items-center gap-3">
+
+            {{-- Nómina del curso desde Excel: crea, actualiza e inscribe solo a los del archivo --}}
+            @if ($companyParticipantsCount > 0)
+                <a href="{{ route('participants.import.form', ['execution_id' => $execution->id]) }}"
+                   class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
+                    Cargar nómina (Excel)
+                </a>
+            @endif
 
             @if ($pending > 0)
                 {{-- Agregar todos los participantes de la empresa (lo habitual) --}}

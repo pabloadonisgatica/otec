@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\MapParticipantImportColumnsRequest;
 use App\Http\Requests\UploadParticipantImportRequest;
 use App\Models\Company;
+use App\Models\Execution;
+use App\Services\ParticipantImport\ParticipantImportService as Imports;
 use App\Services\ParticipantImport\ImportFileException;
 use App\Services\ParticipantImport\ImportFileReader;
 use App\Services\ParticipantImport\ParticipantImportFields;
 use App\Services\ParticipantImport\ParticipantImportService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -17,6 +20,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 /**
  * Carga masiva de participantes: subir → columnas → revisar → importar.
  * El estado de cada carga vive en sesión, identificado por un token.
+ * Con execution_id es la nómina de una ejecución: además inscribe a todos.
  */
 class ParticipantImportController extends Controller
 {
@@ -26,11 +30,16 @@ class ParticipantImportController extends Controller
     {
     }
 
-    public function create()
+    public function create(Request $request)
     {
+        $execution = $request->filled('execution_id')
+            ? Execution::with('company:id,name')->findOrFail($request->integer('execution_id'))
+            : null;
+
         return view('participants.import', [
             'companies' => Company::orderBy('name')->get(['id', 'name']),
-            'breadcrumbs' => $this->breadcrumbs(),
+            'execution' => $execution,
+            'breadcrumbs' => $this->breadcrumbs($execution),
             'maxRows' => ImportFileReader::MAX_ROWS,
         ]);
     }
@@ -53,6 +62,7 @@ class ParticipantImportController extends Controller
             'path' => $path,
             'file_name' => $request->file('file')->getClientOriginalName(),
             'company_id' => (int) $request->input('company_id'),
+            'execution_id' => $request->filled('execution_id') ? (int) $request->input('execution_id') : null,
             'mapping' => $this->imports->suggestMapping($file['headers']),
         ]);
 
@@ -75,13 +85,14 @@ class ParticipantImportController extends Controller
             'token' => $token,
             'state' => $state,
             'company' => Company::find($state['company_id']),
+            'execution' => $this->execution($state),
             'headers' => $file['headers'],
             'samples' => array_column(array_slice($file['rows'], 0, 2), 'values'),
             'totalRows' => count($file['rows']),
             'mapping' => old('mapping', $state['mapping']),
             'fields' => ParticipantImportFields::FIELDS,
             'required' => ParticipantImportFields::REQUIRED,
-            'breadcrumbs' => $this->breadcrumbs(),
+            'breadcrumbs' => $this->breadcrumbs($this->execution($state)),
         ]);
     }
 
@@ -103,7 +114,7 @@ class ParticipantImportController extends Controller
         }
 
         try {
-            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id']);
+            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id'], $this->execution($state));
         } catch (ImportFileException) {
             return $this->expired();
         }
@@ -112,8 +123,9 @@ class ParticipantImportController extends Controller
             'token' => $token,
             'state' => $state,
             'company' => Company::find($state['company_id']),
+            'execution' => $this->execution($state),
             'review' => $review,
-            'breadcrumbs' => $this->breadcrumbs(),
+            'breadcrumbs' => $this->breadcrumbs($this->execution($state)),
         ]);
     }
 
@@ -124,17 +136,31 @@ class ParticipantImportController extends Controller
         }
 
         try {
-            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id']);
+            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id'], $this->execution($state));
         } catch (ImportFileException) {
             return $this->expired();
         }
 
-        $result = $this->imports->import($review, (int) $state['company_id']);
+        $execution = $this->execution($state);
+        $result = $this->imports->import($review, (int) $state['company_id'], $execution);
 
         $this->imports->discard($state['path']);
         session()->forget(self::SESSION . '.' . $token);
 
-        $skipped = count($review['rows']) - $result['created'] - $result['moved'];
+        $saved = collect($review['rows'])->whereIn('status', Imports::SAVED_STATUSES)->count();
+        $skipped = count($review['rows']) - $saved;
+
+        if ($execution) {
+            $message = "Nómina cargada: {$result['enrolled']} " . ($result['enrolled'] === 1 ? 'participante inscrito' : 'participantes inscritos') . ' en la ejecución.'
+                . ($result['created'] ? " {$result['created']} nuevos en la base de datos." : '')
+                . ($result['updated'] ? " {$result['updated']} con datos actualizados." : '')
+                . ($result['moved'] ? " {$result['moved']} pasaron a esta empresa." : '')
+                . ($skipped ? " {$skipped} filas no se importaron." : '');
+
+            return redirect()
+                ->route('executions.show', [$execution, 'tab' => 'participants'])
+                ->with('status', $message);
+        }
 
         $message = "Se importaron {$result['created']} participantes."
             . ($result['moved'] ? " {$result['moved']} pasaron a esta empresa." : '')
@@ -153,12 +179,12 @@ class ParticipantImportController extends Controller
         }
 
         try {
-            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id']);
+            $review = $this->imports->review($state['path'], $state['mapping'], (int) $state['company_id'], $this->execution($state));
         } catch (ImportFileException) {
             return $this->expired();
         }
 
-        $rows = array_filter($review['rows'], fn ($row) => ! in_array($row['status'], ['new', 'move'], true));
+        $rows = array_filter($review['rows'], fn ($row) => ! in_array($row['status'], Imports::SAVED_STATUSES, true));
 
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
@@ -217,8 +243,22 @@ class ParticipantImportController extends Controller
             ->with('error', 'La carga expiró o ya fue procesada. Sube el archivo de nuevo.');
     }
 
-    private function breadcrumbs(): array
+    /** Ejecución de la carga (nómina de un curso), o null si es una carga a la empresa. */
+    private function execution(array $state): ?Execution
     {
+        return ! empty($state['execution_id']) ? Execution::find($state['execution_id']) : null;
+    }
+
+    private function breadcrumbs(?Execution $execution = null): array
+    {
+        if ($execution) {
+            return [
+                ['label' => 'Ejecuciones', 'url' => route('executions.index')],
+                ['label' => $execution->internal_code ?: 'Ejecución', 'url' => route('executions.show', [$execution, 'tab' => 'participants'])],
+                ['label' => 'Cargar nómina', 'url' => null],
+            ];
+        }
+
         return [
             ['label' => 'Participantes', 'url' => route('participants.index')],
             ['label' => 'Carga masiva', 'url' => null],

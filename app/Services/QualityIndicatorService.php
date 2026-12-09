@@ -54,7 +54,7 @@ class QualityIndicatorService
     {
         return Execution::query()
             ->whereBetween('start_date', [$from->toDateString(), $to->toDateString()])
-            ->with(['company:id,name', 'course:id,min_grade', 'evaluations', 'executionSurvey'])
+            ->with(['company:id,name', 'course:id,min_grade', 'evaluations', 'executionSurvey', 'satisfactionQuestionnaires.responses.answers'])
             ->withCount('participants')
             ->orderBy('start_date')
             ->get();
@@ -71,7 +71,17 @@ class QualityIndicatorService
         $graded = $execution->evaluations->whereNotNull('final_grade')->count();
         $approved = $graded ? $execution->approvedParticipantIds()->count() : 0;
 
-        $scores = $execution->executionSurvey ? $this->surveyScores([$execution->executionSurvey->id]) : collect();
+        // Encuesta antigua por ejecución + encuestas de satisfacción del módulo de encuestas.
+        $questionnaireResponses = $execution->satisfactionQuestionnaires->flatMap->responses;
+
+        $scores = ($execution->executionSurvey ? $this->surveyScores([$execution->executionSurvey->id]) : collect())
+            ->concat(
+                $questionnaireResponses->flatMap->answers
+                    ->pluck('numeric_value')
+                    ->filter(fn ($value) => $value !== null)
+                    ->map(fn ($value) => (float) $value)
+            )
+            ->values();
 
         return [
             'code' => $execution->internal_code,
@@ -89,7 +99,7 @@ class QualityIndicatorService
             'approval' => $this->percent($approved, $graded),
             'survey_scores' => $scores,
             'satisfaction' => $scores->isNotEmpty() ? round($scores->avg(), 2) : null,
-            'survey_responses' => $execution->executionSurvey?->responses()->count() ?? 0,
+            'survey_responses' => ($execution->executionSurvey?->responses()->count() ?? 0) + $questionnaireResponses->count(),
         ];
     }
 

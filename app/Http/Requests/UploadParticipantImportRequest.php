@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Execution;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UploadParticipantImportRequest extends FormRequest
@@ -11,9 +12,18 @@ class UploadParticipantImportRequest extends FormRequest
         return true;
     }
 
+    /** Nómina de una ejecución: la empresa es siempre la de la ejecución. */
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('execution_id') && ($execution = Execution::find($this->input('execution_id')))) {
+            $this->merge(['company_id' => $execution->company_id]);
+        }
+    }
+
     public function rules(): array
     {
         return [
+            'execution_id' => ['nullable', 'exists:executions,id'],
             'company_id' => ['required', 'exists:companies,id'],
             'file' => ['required', 'file', 'max:5120', 'mimes:xlsx,xls,csv,txt'],
         ];
@@ -31,6 +41,7 @@ class UploadParticipantImportRequest extends FormRequest
     {
         return [
             'company_id' => 'empresa',
+            'execution_id' => 'ejecución',
             'file' => 'archivo',
         ];
     }
