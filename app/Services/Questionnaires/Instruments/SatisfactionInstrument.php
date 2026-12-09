@@ -297,7 +297,8 @@ class SatisfactionInstrument implements Instrument
         return number_format((float) $value, $decimals, ',', '.');
     }
 
-    private function label(int $number): string
+    /** Etiqueta con que se guarda cada respuesta ("3. Pregunta…"). La usa también el informe de la ejecución. */
+    public function label(int $number): string
     {
         return $number . '. ' . $this->fields[$number]['label'];
     }

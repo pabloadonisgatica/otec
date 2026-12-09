@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Enums\QuestionnaireType;
 use App\Models\AppSetting;
 use App\Models\Execution;
 use App\Models\ExecutionReport;
+use App\Models\Questionnaire;
+use App\Services\Questionnaires\Instruments\SatisfactionInstrument;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -13,7 +16,7 @@ use Illuminate\Support\Facades\Storage;
  * Arma los datos del Informe de una ejecución.
  *
  * Todo se calcula en vivo desde la ejecución (curso, relatores, sesiones,
- * asistencia, notas y encuesta). Solo orden de compra, factura, invitados,
+ * asistencia, notas y encuestas de satisfacción). Solo orden de compra, factura, invitados,
  * observaciones y sugerencias se ingresan a mano (execution_reports).
  */
 class ExecutionReportService
@@ -105,36 +108,54 @@ class ExecutionReportService
     }
 
     /**
-     * Promedio por pregunta (todas las respuestas, de todos los relatores)
-     * y comentarios de las preguntas de texto.
+     * Encuestas de satisfacción de la ejecución, sumadas: la antigua por
+     * ejecución (execution_surveys) y las del módulo de encuestas de tipo
+     * satisfacción asociadas a la ejecución (desde noviembre 2026 se crean ahí).
+     *
+     * Promedio por pregunta (todas las respuestas, de todos los relatores) y
+     * comentarios de las preguntas de texto. Las preguntas se combinan por
+     * sección y texto de la pregunta. null = la ejecución no tiene encuesta.
      */
     private function survey(Execution $execution): ?array
     {
-        $executionSurvey = $execution->executionSurvey;
+        $sources = array_filter([
+            $this->executionSurveySource($execution),
+            ...$this->questionnaireSources($execution),
+        ]);
 
-        if (! $executionSurvey) {
+        if ($sources === []) {
             return null;
         }
 
-        $answers = $executionSurvey->responses->flatMap->answers
-            ->groupBy('survey_template_field_id');
+        $merged = [];
+
+        foreach ($sources as $source) {
+            foreach ($source['sections'] as $section) {
+                $sectionKey = mb_strtolower(trim((string) $section['title']));
+                $merged[$sectionKey] ??= ['title' => $section['title'], 'scale' => $section['scale'], 'fields' => []];
+
+                foreach ($section['fields'] as $field) {
+                    $fieldKey = mb_strtolower(trim($field['label']));
+                    $merged[$sectionKey]['fields'][$fieldKey] ??= ['label' => $field['label'], 'type' => $field['type'], 'values' => collect()];
+                    $merged[$sectionKey]['fields'][$fieldKey]['values'] = $merged[$sectionKey]['fields'][$fieldKey]['values']->concat($field['values']);
+                }
+            }
+        }
 
         $number   = 0;
         $sections = [];
         $comments = [];
 
-        foreach ($executionSurvey->template->sections as $section) {
+        foreach ($merged as $section) {
             $questions = [];
 
-            foreach ($section->fields as $field) {
-                $values = collect($answers->get($field->id, []))
-                    ->pluck('value')
-                    ->filter(fn ($value) => $value !== null && trim((string) $value) !== '');
+            foreach ($section['fields'] as $field) {
+                $values = $field['values']->filter(fn ($value) => $value !== null && trim((string) $value) !== '');
 
-                if (in_array($field->type, ['radio', 'select'], true)) {
+                if (in_array($field['type'], ['radio', 'select'], true)) {
                     $questions[] = [
                         'number' => ++$number,
-                        'label'  => $field->label,
+                        'label'  => $field['label'],
                         'result' => $this->scoreLabel($values),
                     ];
 
@@ -143,7 +164,7 @@ class ExecutionReportService
 
                 if ($values->isNotEmpty()) {
                     $comments[] = [
-                        'label' => $field->label,
+                        'label' => $field['label'],
                         'texts' => $values->values()->all(),
                     ];
                 }
@@ -151,18 +172,80 @@ class ExecutionReportService
 
             if ($questions) {
                 $sections[] = [
-                    'title'     => $section->title,
-                    'scale'     => $section->description,
+                    'title'     => $section['title'],
+                    'scale'     => $section['scale'],
                     'questions' => $questions,
                 ];
             }
         }
 
         return [
-            'responses' => $executionSurvey->responses->count(),
+            'responses' => array_sum(array_column($sources, 'responses')),
             'sections'  => $sections,
             'comments'  => $comments,
         ];
+    }
+
+    /** Encuesta antigua por ejecución (execution_surveys). */
+    private function executionSurveySource(Execution $execution): ?array
+    {
+        $executionSurvey = $execution->executionSurvey;
+
+        if (! $executionSurvey) {
+            return null;
+        }
+
+        $answers = $executionSurvey->responses->flatMap->answers->groupBy('survey_template_field_id');
+
+        return [
+            'responses' => $executionSurvey->responses->count(),
+            'sections'  => $executionSurvey->template->sections->map(fn ($section) => [
+                'title'  => $section->title,
+                'scale'  => $section->description,
+                'fields' => $section->fields->map(fn ($field) => [
+                    'label'  => $field->label,
+                    'type'   => $field->type,
+                    'values' => collect($answers->get($field->id, []))->pluck('value'),
+                ])->all(),
+            ])->all(),
+        ];
+    }
+
+    /** Encuestas de satisfacción del módulo de encuestas asociadas a la ejecución. */
+    private function questionnaireSources(Execution $execution): array
+    {
+        $questionnaires = Questionnaire::query()
+            ->where('execution_id', $execution->id)
+            ->where('type', QuestionnaireType::Satisfaction)
+            ->with('responses.answers')
+            ->get();
+
+        $sources = [];
+
+        foreach ($questionnaires as $questionnaire) {
+            $instrument = $questionnaire->instrument();
+
+            if (! $instrument instanceof SatisfactionInstrument) {
+                continue;
+            }
+
+            $answers = $questionnaire->responses->flatMap->answers->groupBy('question_label');
+
+            $sources[] = [
+                'responses' => $questionnaire->responses->count(),
+                'sections'  => array_map(fn ($section) => [
+                    'title'  => $section['title'],
+                    'scale'  => $section['description'],
+                    'fields' => array_map(fn ($field) => [
+                        'label'  => $field['label'],
+                        'type'   => $field['type'],
+                        'values' => collect($answers->get($instrument->label($field['number']), []))->pluck('value'),
+                    ], $section['fields']),
+                ], $instrument->sections()),
+            ];
+        }
+
+        return $sources;
     }
 
     /**
