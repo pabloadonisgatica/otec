@@ -57,7 +57,7 @@ class AttendanceCertificateController extends Controller
     private function back(Execution $execution, string $message)
     {
         return redirect()
-            ->route('executions.show', [$execution, 'tab' => 'participants'])
+            ->route('executions.show', [$execution, 'tab' => 'classbook'])
             ->with('error', $message);
     }
 }

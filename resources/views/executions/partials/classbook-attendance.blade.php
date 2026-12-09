@@ -29,6 +29,27 @@
 
     @endif
 
+    {{-- NCH 2728 — 7.5 Certificados de asistencia: se generan con la asistencia guardada --}}
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-gray-500">
+            {{ $hasAttendance
+                ? 'Certificado de asistencia de toda la ejecución, o de cada participante desde su nombre.'
+                : 'Los certificados de asistencia se habilitan cuando guardes la asistencia.' }}
+        </p>
+
+        @if ($hasAttendance)
+            <a href="{{ route('executions.attendance-certificates.index', $execution) }}" target="_blank"
+               class="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 whitespace-nowrap">
+                Certificados de asistencia (PDF)
+            </a>
+        @else
+            <span class="px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-400 bg-gray-50 cursor-not-allowed whitespace-nowrap"
+                  title="Guarda la asistencia para generar los certificados">
+                Certificados de asistencia (PDF)
+            </span>
+        @endif
+    </div>
+
     <form
         method="POST"
         action="{{ route('executions.classbook.attendance.update', $execution) }}">
@@ -87,6 +108,13 @@
 
                                 <p class="text-xs text-gray-500">
                                     {{ $participant->rut }}
+
+                                    @if ($hasAttendance)
+                                        <a href="{{ route('executions.attendance-certificates.show', [$execution, $participant]) }}" target="_blank"
+                                           class="{{ $participant->rut ? 'ml-2' : '' }} text-indigo-600 hover:text-indigo-800">
+                                            Certificado
+                                        </a>
+                                    @endif
                                 </p>
 
                             </td>

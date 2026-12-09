@@ -107,7 +107,8 @@ class ExecutionController extends Controller
         \App\Services\PlanningValidationService $planningValidationService,
         \App\Services\SurveyService $surveyService,
         \App\Services\ExecutionSurveyResultsService $executionSurveyResultsService,
-        \App\Services\ExecutionReportService $executionReportService
+        \App\Services\ExecutionReportService $executionReportService,
+        \App\Services\AttendanceCertificateService $attendanceCertificateService
     )
     {
         $execution->load([
@@ -157,6 +158,9 @@ class ExecutionController extends Controller
         ];
         $tab = request('tab', 'general');
 
+        // Los certificados de asistencia (Libro de clases → Asistencia) se habilitan con asistencia guardada.
+        $hasAttendance = $attendanceCertificateService->hasAttendance($execution);
+
         $reportData = $tab === 'report'
             ? $executionReportService->build($execution)
             : null;
@@ -174,7 +178,8 @@ class ExecutionController extends Controller
             'executionSurveyResults',
             'checklistItems',
             'checklistResponses',
-            'reportData'
+            'reportData',
+            'hasAttendance'
         ));
     }
     /**
